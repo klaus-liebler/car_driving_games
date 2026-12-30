@@ -7,10 +7,10 @@ import { A } from './dateien.js';
 // rumpf: Querschnitte [z, halbe Breite, Unterkante, Oberkante]. kabine: Scheibenfuß, Dachkante vorn, Dachkante hinten, Fuß hinten; Dachhöhe; halbe Breite unten und oben; Säulen
 export const FORM = {
   gams: { rumpf: [[-1.96, 0.56, 0.32, 0.68], [-1.88, 0.64, 0.17, 0.79], [-1.3, 0.70, 0.02, 0.84], [-0.2, 0.74, -0.04, 0.80], [0.9, 0.72, 0, 0.76], [1.5, 0.67, 0.10, 0.69], [1.86, 0.61, 0.2, 0.6], [1.97, 0.54, 0.28, 0.52]], kabine: { z: [0.98, 0.26, -0.62, -1.5], y: 1.34, w: [0.65, 0.5], saeulen: [-0.38] }, tuer: [0.62, -0.4], nr: 1 },
-  bock: { rumpf: [[-2.13, 0.72, 0.26, 0.93], [-2.06, 0.79, 0.12, 1.02], [-1, 0.83, -0.02, 1.04], [0.4, 0.85, -0.04, 1.02], [1.4, 0.83, 0.03, 0.99], [2.02, 0.79, 0.15, 0.93], [2.13, 0.72, 0.26, 0.85]], kabine: { z: [0.98, 0.42, -1.74, -1.98], y: 1.73, w: [0.77, 0.68], saeulen: [-0.32, -1.12] }, tuer: [0.7, -0.34], nr: 2 },
-  firn: { rumpf: [[-2.47, 0.6, 0.32, 0.72], [-2.38, 0.7, 0.2, 0.84], [-1.2, 0.78, 0, 0.92], [0, 0.8, -0.04, 0.9], [1.4, 0.77, 0.02, 0.8], [2.1, 0.7, 0.13, 0.68], [2.42, 0.62, 0.23, 0.58], [2.53, 0.54, 0.3, 0.51]], kabine: { z: [1.5, 0.58, -1.25, -2.05], y: 1.46, w: [0.7, 0.55], saeulen: [-0.24, -1.05] }, tuer: [0.9, -0.26], nr: 3 },
+  bock: { rumpf: [[-2.13, 0.72, 0.26, 0.93], [-2.06, 0.79, 0.12, 1.02], [-1, 0.83, -0.02, 1.04], [0.4, 0.85, -0.04, 1.02], [1.4, 0.83, 0.03, 0.99], [2.02, 0.79, 0.15, 0.93], [2.13, 0.72, 0.26, 0.85]], kabine: { z: [0.98, 0.42, -1.74, -1.98], y: 1.73, w: [0.77, 0.68], saeulen: [-0.32, -1.12] }, tuer: [0.7, -0.34], hebe: 0.3, nr: 2 },
+  firn: { rumpf: [[-1.52, 0.46, 0.34, 0.76], [-1.44, 0.54, 0.22, 0.86], [-1.0, 0.6, 0.12, 0.92], [0.1, 0.61, 0.08, 0.96], [0.62, 0.47, 0.08, 1.0], [1.3, 0.41, 0.1, 0.99], [1.84, 0.375, 0.16, 0.93], [1.94, 0.33, 0.24, 0.87]], kabine: { z: [0.5, 0.3, -0.98, -1.2], y: 2.02, w: [0.64, 0.59], saeulen: [] }, tuer: [0.22, -0.72], nr: 3 },
   sonne: { rumpf: [[-2.32, 0.46, 0.24, 0.52], [-2.22, 0.56, 0.13, 0.6], [-1, 0.7, 0, 0.66], [0.4, 0.72, -0.02, 0.66], [1.5, 0.65, 0.05, 0.59], [2.1, 0.54, 0.15, 0.49], [2.32, 0.43, 0.23, 0.41]], kabine: { z: [1.2, 0.5, -0.28, -0.82], y: 1.22, w: [0.62, 0.48], saeulen: [] }, tuer: [0.72, -0.36], nr: 4 },
-  murmel: { rumpf: [[-2.03, 0.54, 0.3, 0.86], [-1.92, 0.62, 0.16, 0.96], [-1, 0.66, 0.02, 1.0], [0.3, 0.66, 0, 0.98], [1.3, 0.65, 0.06, 0.88], [1.88, 0.59, 0.2, 0.75], [2.07, 0.5, 0.32, 0.65]], kabine: { z: [1.38, 0.72, -0.5, -0.76], y: 1.66, w: [0.71, 0.6], saeulen: [0.04] }, tuer: [0.62, 0.02], nr: 5 }
+  murmel: { rumpf: [[-2.03, 0.54, 0.3, 0.86], [-1.92, 0.62, 0.16, 0.96], [-1, 0.66, 0.02, 1.0], [0.3, 0.66, 0, 0.98], [1.3, 0.65, 0.05, 0.93], [1.9, 0.63, 0.16, 0.86], [2.0, 0.58, 0.22, 0.8]], kabine: { z: [1.38, 0.72, -0.5, -0.76], y: 1.66, w: [0.71, 0.6], saeulen: [0.04] }, tuer: [0.62, 0.02], nr: 5 }
 };
 const misch = (a, b, t) => a + (b - a) * t, klemm = (x, a, b) => Math.max(a, Math.min(b, x));
 // Weich durch die Stützstellen (monoton, kein Überschwingen). l: Liste [z, ...Werte]
@@ -68,7 +68,7 @@ export function kabine(S, V) {
 
 // Folie in zwei Bildern: Farbe, und in einem zweiten Rot = Höhe (Fugen, Schrauben), Grün = Rauheit (Schmutz)
 export function folie(S, spec) {
-  const G = A.klein ? 1024 : 2048, k = G / 2048, mal = () => { const c = document.createElement('canvas'); c.width = c.height = G; const g = c.getContext('2d'); g.scale(k, k); return [c, g]; }, [cf, f] = mal(), [ch, h] = mal(), r = rand(S.nr * 71 + 5), c0 = new THREE.Color(spec.farbe), ton = (t, hell) => '#' + c0.clone().lerp(new THREE.Color(hell ? 0xffffff : 0x0c0e11), t).getHexString(), hell = c0.r + c0.g + c0.b > 1.6;
+  const G = A.klein ? 1024 : 2048, k = G / 2048, mal = () => { const c = document.createElement('canvas'); c.width = c.height = G; const g = c.getContext('2d'); g.scale(k, k); return [c, g]; }, [cf, f] = mal(), [ch, h] = mal(), r = rand(S.nr * 71 + 5), c0 = new THREE.Color(spec.farbe), ton = (t, hell) => '#' + c0.clone().lerp(new THREE.Color(hell ? 0xffffff : 0x0c0e11), t).getHexString(), hell = c0.r + c0.g + c0.b > 1.1;
   const px = 2048 / LZ, py = 512 / YH, V = verlauf(S.rumpf), [zt0, zt1] = S.tuer, K = S.kabine, ende = [S.rumpf[0][0], S.rumpf[S.rumpf.length - 1][0]];
   f.fillStyle = ton(0); f.fillRect(0, 0, 2048, 2048); h.fillStyle = 'rgb(200,80,0)'; h.fillRect(0, 0, 2048, 2048);
   // Koordinaten: Seite (l: links), oben, Enden
