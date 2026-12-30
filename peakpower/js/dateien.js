@@ -1,14 +1,14 @@
 // Lädt Fototexturen, Himmel, Pflanzen und Felsen
 import * as THREE from 'three';
 import { alle, bildort, himmelsbild, ladeJson, modellbild, randlos, setzeTextur, stapel } from '../../car_driving_common/js/texturen.js';
-const GEMEINSAM = ['wiese', 'wald', 'fels', 'schnee', 'schrofen', 'schindel', 'tanne_fern', 'himmel_wolken', 'himmel_klar', 'himmel_abend']; // liegen in car_driving_common/assets
+const GEMEINSAM = ['wiese', 'wald', 'fels', 'schnee', 'schrofen', 'schindel', 'himmel_wolken', 'himmel_klar', 'himmel_abend']; // liegen in car_driving_common/assets
 export const QUELLEN = [
   ['Böden, Fels, Schnee, Himmel, Tannen, Kräuter, Steine, Totholz, Holz, Schindeln und Mauerwerk der Hütten', 'Poly Haven, CC0. Für das Spiel vereinfacht, farblich angepasst und zu Bildtafeln verarbeitet.', 'https://polyhaven.com/license'],
   ['Wanderer, Kühe, Schafe, Ziegen und Hunde', 'Microsoft Rocketbox, Copyright (c) 2020 Microsoft, MIT-Lizenz. Für das Spiel vereinfacht, Wanderer mit eigenen Rucksäcken, Tiere mit eigenen Bewegungen.', 'https://github.com/microsoft/Microsoft-Rocketbox'],
   ['Technik', 'Three.js, MIT-Lizenz', 'https://threejs.org']
 ];
 export const A = {};
-const FARBE = ['moos', 'grau', 'block', 'stamm', 'stumpf', 'rinde', 'bohlen', 'schindel', 'mauer', 'bretter'], FIGUREN = ['w1', 'w2', 'w3', 'm1', 'm2', 'm3', 'kuh1', 'kuh2', 'schaf1', 'ziege1', 'ziege2', 'hund1', 'hund2'], TAFEL = ['ast', 'tanne_fern', 'kraut'], HIMMEL = ['himmel_wolken', 'himmel_klar', 'himmel_abend'];
+const FARBE = ['moos', 'grau', 'block', 'stamm', 'stumpf', 'rinde', 'bohlen', 'schindel', 'mauer', 'bretter'], FIGUREN = ['w1', 'w2', 'w3', 'm1', 'm2', 'm3', 'kuh1', 'kuh2', 'schaf1', 'ziege1', 'ziege2', 'hund1', 'hund2'], TAFEL = ['ast', 'tannen_fern', 'kraut'], HIMMEL = ['himmel_wolken', 'himmel_klar', 'himmel_abend'];
 // Alle Bilder liegen doppelt vor: assets/ in voller, assets/klein/ in halber Auflösung für ältere Geräte.
 // Ein zweiter Aufruf tauscht nur die Bilder aus, die Texturobjekte in den Materialien bleiben dieselben.
 export async function lade(lagen, fortschritt, klein) {

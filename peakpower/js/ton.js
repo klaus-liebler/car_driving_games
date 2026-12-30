@@ -1,18 +1,49 @@
 // Klang: Elektromotoren, Reifen, Wasser, Wind und Schläge, alles berechnet
 import { Klang } from '../../car_driving_common/js/klang.js';
+import { KLAENGE, RATE, bodenklang } from './boeden.js';
+const LAGE = ['wiese', 'wald', 'geroell', 'fels', 'schnee', 'eis', 'kies', 'schrofen']; // Reihenfolge wie LAGEN in berg.js
+// Lautstärke des Rollens, Einzelklänge je Meter, Lautstärke der Einzelklänge
+const ART = { wiese: [0.2, 0.5, 0.1], wald: [0.26, 1.1, 0.13], geroell: [0.42, 1.7, 0.24], fels: [0.24, 0.35, 0.07], schnee: [0.36, 1.5, 0.17], eis: [0.17, 0.3, 0.07], kies: [0.38, 1.6, 0.17], schrofen: [0.3, 0.9, 0.16], holz: [0.4, 0.8, 0.2], wasser: [0.5, 0.9, 0.24] };
+const grenze = (x, a, b) => Math.max(a, Math.min(b, x));
 export class Ton extends Klang {
-  constructor() { super(0.75); }
+  constructor() {
+    super(0.75); this.K = {}; this.anteil = {}; this.offen = {}; this.wuchtZ = 0; this.kz = 0; this.vt = 0;
+    // Klänge der Untergründe nacheinander in kleinen Häppchen berechnen, damit nichts ruckelt
+    const L = [...KLAENGE], weiter = () => { const n = L.shift(); this.K[n] = bodenklang(n); if (this.c) this.lege(n); if (L.length) setTimeout(weiter, 30); }; setTimeout(weiter, 300);
+  }
+  // Berechneten Klang an das Tonwerk anschließen
+  lege(n) {
+    const c = this.c, K = this.K[n], puffer = x => { const b = c.createBuffer(1, x.length, RATE); b.getChannelData(0).set(x); return b; }; K.e = K.eins.map(puffer); K.eins = []; if (!K.band) return;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = puffer(K.band); K.band = null; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.bb); s.start(0, Math.random() * 2); K.s = s; K.g = g;
+  }
+  // Einzelklang nach wann Sekunden: Steinchen, Zweig, Spritzer, Kettenglied. hoehe: Abspieltempo
+  eins(n, laut, wann = 0, hoehe = 1) { const e = this.K[n]?.e; if (!e?.length || laut < 0.004) return; const c = this.c, s = c.createBufferSource(), g = c.createGain(); s.buffer = e[Math.floor(Math.random() * e.length)]; s.playbackRate.value = hoehe * (0.85 + Math.random() * 0.3); g.gain.value = laut; s.connect(g); g.connect(this.bb); s.start(c.currentTime + wann); }
   aufbau({ c, regler: g, filter: f, rauschen: r }) {
     this.mg = g(0, this.fx); const mf = f('lowpass', 3800, 0.6, this.mg); this.mo = [['sine', 1, 0.5], ['triangle', 2.01, 0.2], ['sine', 5.95, 0.11], ['sawtooth', 0.5, 0.07], ['sine', 11.9, 0.035]].map(([t, q, v]) => { const o = c.createOscillator(); o.type = t; o.connect(g(v, mf)); o.start(); return { o, q }; });
-    this.rg = g(0, this.fx); this.rf = f('bandpass', 420, 0.7, this.rg); r(this.rf); this.kg = g(0, this.fx); this.kf = f('bandpass', 2400, 0.8, this.kg); r(this.kf); this.wg = g(0, this.fx); r(f('lowpass', 900, 0.3, this.wg)); this.wh = g(0, this.fx); r(f('bandpass', 3000, 0.5, this.wh)); this.cg = g(0, this.fx); this.co = c.createOscillator(); this.co.type = 'square'; this.co.connect(f('bandpass', 950, 1.1, this.cg)); this.co.start(); this.lg = g(0.02, this.aus); this.lf = f('bandpass', 300, 0.5, this.lg); r(this.lf);
+    this.bb = f('lowpass', 7500, 0.5, this.fx); for (const n in this.K) this.lege(n); this.lg = g(0.02, this.aus); this.lf = f('bandpass', 300, 0.5, this.lg); r(this.lf);
   }
   bild(a, aktiv, bach, h) {
     if (!this.c) return; const t = this.c.currentTime, s = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k); s(this.fx.gain, aktiv ? 1 : 0, 0.15); s(this.lg.gain, 0.012 + 0.035 * Math.min(1, h) * (0.7 + 0.3 * Math.sin(t * 0.4)), 0.5); s(this.lf.frequency, 260 + 160 * Math.sin(t * 0.23) + 200 * h, 0.5); if (!a) return;
     const rad = Math.max(...a.r.map(r => Math.abs(r.vdreh))), last = Math.max(a.gas, a.rueck || 0), n = 70 + rad * 62; for (const m of this.mo) s(m.o.frequency, n * m.q, 0.04); s(this.mg.gain, Math.min(1, rad * 0.6 + last * 0.5) * (0.035 + 0.13 * last + (a.br && rad > 2 ? 0.07 : 0)));
-    const lk = a.s.kette ? Math.max(Math.abs(a.r[0].vdreh), Math.abs(a.r[1].vdreh)) : 0; s(this.co.frequency, 4 + lk * 6.7); s(this.cg.gain, Math.min(0.11, lk * 0.022)); // Kettenglieder über dem Antriebsrad
-    const l = a.r.find(r => r.boden)?.lage ?? 0, v = a.tempo, bo = a.anBoden ? 1 : 0, koernig = l === 2 || l === 6 || l === 3; s(this.rg.gain, bo * Math.min(0.2, v * 0.014) * (l === 4 ? 0.7 : 1)); s(this.rf.frequency, l === 4 ? 900 : koernig ? 620 : 300); s(this.kg.gain, bo * (Math.min(0.12, v * 0.008) * (koernig ? 1 : l === 5 ? 0.35 : 0.12) + a.schlupf * (l === 5 ? 0.08 : 0.17))); s(this.kf.frequency, l === 5 ? 4200 : l === 4 ? 3300 : 2000);
-    const w = Math.max(0, 1 - bach / 45) ** 2; s(this.wg.gain, w * 0.16 + (a.tief > 0.05 ? Math.min(0.35, v * 0.06) : 0), 0.1); s(this.wh.gain, w * 0.045 + (a.tief > 0.05 ? Math.min(0.12, v * 0.02) : 0), 0.1);
+    const dt = grenze(t - this.vt, 0, 0.1); this.vt = t; this.boden(a, aktiv, dt, s); if (aktiv) this.kette(a, dt);
+    if (this.K.bach?.g) s(this.K.bach.g.gain, Math.max(0, 1 - bach / 45) ** 2 * 0.42, 0.15);
   }
+  // Jedes Rad zählt mit seinem eigenen Untergrund, deshalb gehen die Geräusche ineinander über, statt umzuspringen
+  boden(a, aktiv, dt, s) {
+    const v = a.tempo, W = {}, rad = a.r.filter(r => !r.leit), nass = a.tief > 0.05 ? Math.min(1, a.tief * 2.5) : 0, br = a.b.brueckeBei(a.p[0], a.p[2], 0.3), holz = br && a.p[1] > br.q.y;
+    for (const r of rad) if (r.boden) { const n = holz ? 'holz' : r.fest ? 'fels' : LAGE[r.lage]; W[n] = (W[n] || 0) + 1 / rad.length; }
+    for (const n in ART) {
+      const K = this.K[n], [laut, dichte, einL] = ART[n], ziel = n === 'wasser' ? nass : (W[n] || 0) * (1 - nass * 0.7), w = this.anteil[n] = (this.anteil[n] || 0) + (ziel - (this.anteil[n] || 0)) * Math.min(1, dt * 9); if (!K?.g) continue;
+      const lose = n === 'fels' || n === 'holz' || n === 'eis' ? 0.5 : 1, sl = Math.min(1, a.schlupf) * lose, tempo = Math.max(v, sl * 4), roll = grenze((tempo - 0.5) / 3.5, 0, 1);
+      s(K.g.gain, laut * Math.sqrt(w) * roll * (0.35 + 0.65 * Math.min(1, tempo / 11)) * (1 + sl * 0.6), 0.06); s(K.s.playbackRate, grenze(0.8 + tempo * 0.03 + sl * 0.1, 0.8, 1.25), 0.1);
+      // Einzelne Steinchen, Zweige, Brüche: beim langsamen Kriechen hört man sie einzeln, schnell gehen sie im Rollen auf
+      if (!aktiv || w < 0.04) continue; const je = Math.min(16, (v + sl * 5) * dichte * 1.6) * w; let o = (this.offen[n] || 0) + je * dt * (0.4 + Math.random() * 1.2); while (o > 1) { o--; this.eins(n, einL * (0.35 + 0.65 * Math.random()) * (1.15 - 0.55 * Math.min(1, v / 9)) * Math.min(1, 0.4 + tempo / 3), Math.random() * 0.05, 0.9 + Math.min(0.25, v * 0.02)); } this.offen[n] = o;
+    }
+    // Federung schlägt ein: weicher, dumpfer Schlag
+    this.wuchtZ -= dt; for (const r of rad) { const e = dt > 0 && r.lenT ? (r.lenT - r.len) / dt : 0; r.lenT = r.len; if (aktiv && r.boden && e > 1.1 && this.wuchtZ <= 0) { this.wuchtZ = 0.12; this.eins('holz', Math.min(0.4, (e - 0.8) * 0.13), 0, 0.62); } }
+  }
+  // Kettenglieder laufen über das Antriebsrad: ein Klicken je Glied, im Takt der Fahrt
+  kette(a, dt) { if (!a.s.kette) return; const v = Math.max(Math.abs(a.r[0].vdreh), Math.abs(a.r[1].vdreh)); if (v < 0.1) return; let p = 0.15 / v; while (p < 0.042) p *= 2; this.kz -= dt; while (this.kz < 0.05) { this.eins('kette', Math.min(0.13, 0.05 + v * 0.014), Math.max(0, this.kz)); this.kz += p; } }
   stoss(v) { if (!this.c) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), k = Math.min(1, v / 7); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.16); g.gain.setValueAtTime(0.55 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28); o.connect(g); g.connect(this.aus); o.start(t); o.stop(t + 0.3); const s = c.createBufferSource(), h = c.createGain(), f = c.createBiquadFilter(); s.buffer = this.nb; f.type = 'bandpass'; f.frequency.value = 1100; h.gain.setValueAtTime(0.35 * k, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.12); s.connect(f); f.connect(h); h.connect(this.aus); s.start(t, Math.random()); s.stop(t + 0.15); }
   toene(l, d = 0.11) { super.toene(l, d, { laut: 0.16, art: 'triangle', ein: 0.01, dauer: 0.5 }); }
   // Einzelne Töne: Kuhglocke, Pfiff des Murmeltiers, Abbruch

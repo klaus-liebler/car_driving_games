@@ -20,20 +20,22 @@ const HIMMEL = {
   klar: { w: 0.331, k: 1.55, sonne: 0xffe6c4, si: 5.4, luft: [0.42, 0.55, 0.74], glut: [1.05, 0.88, 0.68], dichte: 0.00028, exp: 0.86, boden: [0.13, 0.13, 0.08], bild: 0.6005 },
   abend: { w: 0.195, k: 2.5, sonne: 0xffd2a0, si: 5.6, luft: [0.40, 0.50, 0.70], glut: [1.25, 0.86, 0.55], dichte: 0.00026, exp: 0.84, boden: [0.15, 0.14, 0.12], bild: 0.5996 }
 };
-const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, luft: { value: new THREE.Vector3() }, glut: { value: new THREE.Vector3() }, dichte: { value: 0.0002 }, tal: { value: 0 }, zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, mitte: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, nahD: { value: 36 } };
+const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, luft: { value: new THREE.Vector3() }, glut: { value: new THREE.Vector3() }, dichte: { value: 0.0002 }, tal: { value: 0 }, zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, mitte: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, nahD: { value: 36 }, halmB: { value: 0.0011 } };
 
 // Luftperspektive mit Höhenabnahme und Sonnenglut. Jedes Material der Welt läuft hier durch.
 export const luft = luftperspektive({ U, tal: 'tal', abnahme: 0.0022, glut: 0.35, blau: 1.45, extraZuerst: true, schluessel: (m, _, nr) => 'w' + (m.userData.key || nr), kopf: 'uniform vec3 sunD,luft,glut,mitte,sunC;uniform float dichte,tal,zeit;' });
 // Direktes Licht mit vorberechnetem Hangschatten multiplizieren, Umgebungslicht mit Verschattung
-const lichtChunk = (sonne, ao) => [['#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );directLight.color*=${sonne};`)], ['#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=${ao};reflectedLight.indirectSpecular*=${ao};`]];
+// glanz: Anteil des Sonnenglanzes. Nadeln und Blätter bekommen wenig, sonst werden sie im Gegenlicht zu beigen Flächen
+const lichtChunk = (sonne, ao, glanz) => [['#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );directLight.color*=${sonne};`)], ['#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=${ao};reflectedLight.indirectSpecular*=${ao};${glanz ? `reflectedLight.directSpecular*=${glanz};` : ''}`]];
 const patch = (src, list) => list.reduce((s, [a, b]) => { if (!s.includes(a)) console.warn('Shader-Stelle fehlt', a.slice(0, 60)); return s.replace(a, () => b); }, src);
 
 const VV = 48; // Zellen je Geländekachel
 export class Welt {
-  constructor(canvas) {
-    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  // kanten: Kantenglättung im Bild selbst, für die Stufen ohne Nachbearbeitung
+  constructor(canvas, kanten = false) {
+    this.kanten = kanten; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: kanten, powerPreference: 'high-performance' });
     r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.szene = new THREE.Scene(); this.kam = new THREE.PerspectiveCamera(60, 1, 0.2, 16000); this.stufe = 2; this.fein = 1;
+    this.szene = new THREE.Scene(); this.kam = new THREE.PerspectiveCamera(60, 1, 0.2, 16000); this.nahU = U.nahD; this.stufe = 2; this.fein = 1;
     const u = this.hu = { map: { value: null }, w: { value: 1 }, k: { value: 1 }, dreh: { value: 0 }, luft: U.luft, glut: U.glut, sunD: U.sunD, boden: { value: new THREE.Vector3() }, env: { value: 0 } };
     const h = himmelskugel(r, u, { glut: 0.35, saum: 0.16, dicht: 0.72 }); this.himmel = h.himmel; this.envS = h.envS; this.pm = h.pm; this.szene.add(h.himmel);
     this.sonne = new THREE.DirectionalLight(0xffffff, 5); this.sonne.castShadow = true; this.sonne.shadow.mapSize.set(2048, 2048); this.sonne.shadow.bias = -0.0005; this.sonne.shadow.normalBias = 0.05; this.szene.add(this.sonne, this.sonne.target);
@@ -46,8 +48,8 @@ export class Welt {
   }
   // 2 hoch, 1 mittel, 0 einfach: kein Schattenwurf, keine Umgebungsspiegelung im Gelände, weniger Pflanzen und Auflösung
   guete(S) {
-    if (this.stufe === S) return; this.stufe = S; this.fein = 1; const s = this.sonne.shadow; s.map?.dispose(); s.map = null; s.mapSize.set(S > 1 ? 2048 : 1024, S > 1 ? 2048 : 1024); this.sonne.castShadow = S > 0; U.nahD.value = [13, 26, 36][S];
-    if (S) delete this.gm.defines.EINFACH; else this.gm.defines.EINFACH = ''; this.gm.needsUpdate = true; for (const m of [this.tFern, this.tNah, this.km]) { m.alphaToCoverage = S > 1; m.needsUpdate = true; } this.wo = null; this.fernNetz(); this.licht(); this.groesse();
+    if (this.stufe === S) return; this.stufe = S; this.fein = 1; const s = this.sonne.shadow; s.map?.dispose(); s.map = null; s.mapSize.set(S > 1 ? 2048 : 1024, S > 1 ? 2048 : 1024); this.sonne.castShadow = S > 0; U.nahD.value = [13, 26, 36][S]; U.halmB.value = [0.0023, 0.0015, 0.0011][S]; // Halme nie schmaler als ein Bildpunkt, sonst flimmern sie
+    if (S) delete this.gm.defines.EINFACH; else this.gm.defines.EINFACH = ''; this.gm.needsUpdate = true; for (const m of [this.tFern, this.tNah, this.km]) { m.alphaToCoverage = S > 1 || this.kanten; m.needsUpdate = true; } this.wo = null; this.fernNetz(); this.licht(); this.groesse();
   }
   // Umgebungslicht: volle Himmelsspiegelung oder ein einfaches Himmel-Boden-Licht; Wasser und Metall spiegeln immer
   licht() { const e = this.env?.texture, arm = !this.stufe; if (!e) return; this.szene.environment = arm ? null : e; this.himmelL.visible = arm; for (const m of [this.wm, this.stahl, ...this.baut.glanz]) { m.envMap = arm ? e : null; m.needsUpdate = true; } if (this.auto) this.spiegel(this.auto); }
@@ -71,8 +73,10 @@ export class Welt {
         vec2 pf=an.y>.6?P:an.x>an.z?vGP.zy:vGP.xy;vec3 gx=dFdx(vGP),gy=dFdy(vGP);vec2 fx=an.y>.6?gx.xz:an.x>an.z?gx.zy:gx.xy,fy=an.y>.6?gy.xz:an.x>an.z?gy.zy:gy.xy;
         float gm=texture(tN,vec3(P*.0083,2.)).b,g3=textureGrad(tN,vec3(pf*.011,3.),fx*.011,fy*.011).b;vec3 col=vec3(0.);float sm=0.;gRa=.95;
         for(int j=0;j<2;j++){int i=j==0?i1:i2;float b=j==0?w1:w2;if(b<.06)continue;bool f=i==3||i==7;float sk=i==3?.19:i==7?.1:i==4?.16:i==5?.075:i==6?.42:i==1?.46:.3;sk*=ent>45.?.4:1.;
-          vec3 c=f?textureGrad(tF,vec3(pf*sk,i),fx*sk,fy*sk).rgb:texture(tF,vec3(P*sk,i)).rgb;
-          if(i==0)c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));else if(i==1)c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));else if(i==2)c*=mix(.75,1.2,gm);else if(i==4)c*=.89;else if(i==5){c*=.9;if(j==0)gRa=.3;}else if(i==6)c=mix(c*vec3(1.2,1.12,.98),texture(tF,vec3(P*.31,2.)).rgb*vec3(1.02,.98,.9),smoothstep(.42,.6,texture(tN,vec3(P*.047,2.)).b));
+          // Waldboden ist sehr feinkörnig: größere Kachel und weichere Bildstufe, sonst krabbeln die Punkte beim Fahren
+          float we=i==1?2.:i==0||i==6||i==2?1.7:1.25;if(i==1)sk*=.62;
+          vec3 c=f?textureGrad(tF,vec3(pf*sk,i),fx*sk*we,fy*sk*we).rgb:textureGrad(tF,vec3(P*sk,i),gx.xz*sk*we,gy.xz*sk*we).rgb;
+          if(i==0)c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));else if(i==1)c=mix(textureLod(tF,vec3(P*sk,1.),5.).rgb,c,.55),c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));else if(i==2)c*=mix(.75,1.2,gm);else if(i==4)c*=.89;else if(i==5){c*=.9;if(j==0)gRa=.3;}else if(i==6)c=mix(c*vec3(1.2,1.12,.98),textureGrad(tF,vec3(P*.31,2.),gx.xz*.5,gy.xz*.5).rgb*vec3(1.02,.98,.9),smoothstep(.42,.6,textureGrad(tN,vec3(P*.047,2.),gx.xz*.047,gy.xz*.047).b));
           col+=c*b;sm+=b;}
         col/=max(sm,.01);float na=vL.w;col*=mix(1.,.45,na);float fel=w[3]+w[7]+w[2]*.6+.25*w[4];col*=mix(1.,mix(.5,1.35,g3),fel*.8);diffuseColor.rgb=col;gNo=N0;gSu=vL.x*(1.-vL.y);
         #else
@@ -105,34 +109,43 @@ export class Welt {
       s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec3 vI,vWN;varying float vHo;'], ['#include <color_fragment>', 'float sn=smoothstep(.35,.7,normalize(vWN).y+(diffuseColor.g-.3)*.4)*vI.z;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),sn);float fus=mix(.45,1.,smoothstep(0.,.55,vHo));'], ...lichtChunk('vI.x', '(vI.y*fus)')]);
     }); }
     // Tannen nah: Äste aus Karten (baum.js). Fern: acht Ansichten derselben Bäume.
+    // Übergang vom Fernbild zum echten Baum: auf den letzten Metern lösen sich beide Punkt für Punkt ab
+    const UEB = 'uniform float nahD;varying float vUb;\n#define UEBER (nahD*.25)\n', WEG = nah => `{float g=clamp(-vUb/UEBER,0.,1.),n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));if(${nah ? 'n>=g' : 'n<g'})discard;}`;
     const laub = (map, fern) => { const m = new THREE.MeshStandardMaterial({ map, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true }); m.envMapIntensity = 0.9; luft(m, s => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 ort,art;varying float vLi,vHo;varying vec3 vAu;uniform vec3 auge;uniform float nahD;const bool FERN=${fern};`)
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 ort,art;varying float vLi,vHo;varying vec3 vAu;uniform vec3 auge;${UEB}${fern ? 'flat varying vec4 vZ;varying vec2 vKa;' : ''}`)
         .replace('#include <beginnormal_vertex>', FERN_KOPF(fern)).replace('#include <begin_vertex>', FERN_POS(fern));
-      s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying float vLi,vHo;varying vec3 vAu;'],
-        ['#include <map_fragment>', `vec4 tx=texture2D(map,vMapUv);vec2 gs=vMapUv*vec2(textureSize(map,0));float l0=.5*log2(max(dot(dFdx(gs),dFdx(gs)),dot(dFdy(gs),dFdy(gs)))),lod=max(0.,l0);{float k=clamp(-l0*.5,0.,1.),na=sin(dot(vWelt,vec3(83.,41.,67.)))*sin(dot(vWelt,vec3(-47.,109.,59.)));${fern?'tx.a-=k*.42*(na*.5+.5);tx.rgb*=1.+k*.35*na;':''}}tx.a*=1.+min(lod,4.)*.25;${fern?'':'vec3 fl=normalize(cross(dFdx(vWelt),dFdy(vWelt)));tx.a*=smoothstep(.02,.16,abs(dot(fl,normalize(vWelt-cameraPosition))));'}diffuseColor*=tx;diffuseColor.rgb*=mix(vec3(.8,.86,.9),vec3(1.12,1.1,.95),fract(vLi*7.3));`],
+      s.fragmentShader = patch(s.fragmentShader, [['#include <common>', `#include <common>\nvarying float vLi,vHo;varying vec3 vAu;${UEB}`], ...(fern ? [['#include <map_pars_fragment>', '#include <map_pars_fragment>\n' + FERN_BILD]] : []),
+        ['#include <map_fragment>', `${WEG(!fern)}${fern ? 'vec4 tx=fernbild();vec2 gs=vKa*vec2(textureSize(map,0))/vec2(12.,9.);' : 'vec4 tx=texture2D(map,vMapUv);vec2 gs=vMapUv*vec2(textureSize(map,0));'}float l0=.5*log2(max(dot(dFdx(gs),dFdx(gs)),dot(dFdy(gs),dFdy(gs)))),lod=max(0.,l0);{float k=clamp(-l0*.5,0.,1.),na=sin(dot(vWelt,vec3(83.,41.,67.)))*sin(dot(vWelt,vec3(-47.,109.,59.)));${fern?'tx.a-=k*.42*(na*.5+.5);tx.rgb*=1.+k*.35*na;':''}}tx.a*=1.+min(lod,4.)*.25;${fern?'':'vec3 fl=normalize(cross(dFdx(vWelt),dFdy(vWelt)));tx.a*=smoothstep(.02,.16,abs(dot(fl,normalize(vWelt-cameraPosition))));'}diffuseColor*=tx;diffuseColor.rgb*=mix(vec3(.8,.86,.9),vec3(1.12,1.1,.95),fract(vLi*7.3));`],
         ['#include <normal_fragment_begin>', 'vec3 normal=normalize((viewMatrix*vec4(normalize(vAu),0.)).xyz);vec3 nonPerturbedNormal=normal;'],
-        ['#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*sunC*vHo*(.05+.35*pow(max(dot(normalize(vWelt-cameraPosition),sunD),0.),3.));'], ...lichtChunk('vHo', '1.')]);
+        ['#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*sunC*vHo*(.05+.35*pow(max(dot(normalize(vWelt-cameraPosition),sunD),0.),3.));'], ...lichtChunk('vHo', '1.', '.1')]);
     }); return m; };
+    const FERN_BILD = `flat varying vec4 vZ;varying vec2 vKa;
+      vec4 zelle(float e,float h,vec2 a,vec2 b){vec4 c=textureGrad(map,vec2((vKa.x+mod(e,12.))/12.,1.-(h+1.-vKa.y)/9.),a,b);return vec4(c.rgb*c.a,c.a);}
+      vec4 reihe(float h,vec2 a,vec2 b){vec4 c=vec4(0.);if(vZ.y<.99)c+=zelle(vZ.x,h,a,b)*(1.-vZ.y);if(vZ.y>.01)c+=zelle(vZ.x+1.,h,a,b)*vZ.y;return c;}
+      vec4 fernbild(){vec2 a=dFdx(vKa)/vec2(12.,9.),b=dFdy(vKa)/vec2(12.,9.);vec4 c=vec4(0.);if(vZ.w<.99)c+=reihe(vZ.z,a,b)*(1.-vZ.w);if(vZ.w>.01)c+=reihe(vZ.z+1.,a,b)*vZ.w;return vec4(c.rgb/max(c.a,.001),c.a);}`;
     const FERN_KOPF = f => f ? 'vec3 objectNormal=vec3(0.,1.,0.);' : 'vec3 objectNormal=vec3(0.,1.,0.);', FERN_POS = f => f ? `
-        vec3 zu=auge-ort.xyz;float di=length(zu);float th=atan(zu.x,zu.z);vec3 re=normalize(vec3(zu.z,0.,-zu.x));float ze=mod(floor(-(th-art.x)/.7853982+.5),8.);
-        vec2 gr=art.z<.5?vec2(3.59,18.93):art.z<1.5?vec2(3.28,14.07):vec2(3.61,14.52);float s=ort.w*step(nahD*(1.+fract(art.y*13.7)*.25),di);
-        vec3 transformed=ort.xyz+(re*position.x*gr.x+vec3(0.,position.y*gr.y,0.))*s;vMapUv=vec2((position.x*.5+.5+ze)/8.,1.-(art.z+1.-position.y)/3.);
+        // Fernbild: 12 Richtungen, 3 Blickhöhen (tannen_fern.webp, werkzeuge/fern.html). Zwischen Nachbarbildern wird übergeblendet, damit nichts umspringt.
+        vec3 zu=auge-ort.xyz;float di=length(zu);float th=atan(zu.x,zu.z);vec3 re=normalize(vec3(zu.z,0.,-zu.x));
+        vec2 gr=art.z<.5?vec2(3.59,18.93):art.z<1.5?vec2(3.28,14.07):vec2(3.61,14.52);float gz=nahD*(1.+fract(art.y*13.7)*.25);vUb=di-gz;float s=ort.w*step(gz-UEBER,di);
+        float ez=mod(-(th-art.x)/.5235988,12.),eh=clamp((zu.y-gr.y*ort.w*.42)/max(length(zu.xz),1.)*2.+1.,0.,1.9999);
+        vZ=vec4(floor(ez),smoothstep(.2,.8,fract(ez)),floor(eh)+art.z*3.,smoothstep(.2,.8,fract(eh)));vKa=vec2(position.x*.5+.5,position.y);
+        vec3 transformed=ort.xyz+(re*position.x*gr.x+vec3(0.,mix(-1.2,gr.y+.8,position.y),0.))*s;
         vAu=normalize(vec3(zu.x,0.,zu.z)/max(di,.1)*.5+re*position.x*.9+vec3(0.,.45,0.));vLi=art.y;vHo=art.w;` : `
-        vec3 ax0=instanceMatrix[3].xyz;float dn=length(auge-ax0);vec3 transformed=position*step(dn,nahD*(1.+fract(art.y*13.7)*.25));vAu=normalize(mat3(instanceMatrix)*normal+normalize(auge-instanceMatrix[3].xyz)*.35);vLi=art.y;vHo=art.w;`;
-    this.tFern = laub(A.tanne_fern, true); this.tNah = laub(A.ast, false); this.tNah.vertexColors = true;
-    this.rinde = luft(new THREE.MeshStandardMaterial({ map: A.rinde, normalMap: A.rinde_n, roughness: 0.95 }), s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 art;varying float vHo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHo=art.w;'); s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying float vHo;'], ...lichtChunk('vHo', '.8')]); });
+        vec3 ax0=instanceMatrix[3].xyz;float dn=length(auge-ax0);float gz=nahD*(1.+fract(art.y*13.7)*.25);vUb=dn-gz;vec3 transformed=position*step(dn,gz);vAu=normalize(mat3(instanceMatrix)*normal+normalize(auge-instanceMatrix[3].xyz)*.35);vLi=art.y;vHo=art.w;`;
+    this.tFern = laub(A.tannen_fern, true); this.tNah = laub(A.ast, false); this.tNah.vertexColors = true;
+    this.rinde = luft(new THREE.MeshStandardMaterial({ map: A.rinde, normalMap: A.rinde_n, roughness: 0.95 }), s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 art;varying float vHo;uniform vec3 auge;' + UEB).replace('#include <begin_vertex>', '#include <begin_vertex>\nvHo=art.w;vUb=length(auge-instanceMatrix[3].xyz)-nahD*(1.+fract(art.y*13.7)*.25);transformed*=step(vUb,0.);'); s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying float vHo;' + UEB], ['#include <map_fragment>', WEG(true) + '\n#include <map_fragment>'], ...lichtChunk('vHo', '.8')]); });
     // Kräuter und Gras
     this.km = new THREE.MeshStandardMaterial({ map: A.kraut, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true }); this.km.envMapIntensity = 0.9;
     luft(this.km, s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ort,art;varying vec4 vK;uniform vec3 auge;uniform float zeit;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(sin(art.x)*.2,1.,cos(art.x)*.2));')
         .replace('#include <begin_vertex>', 'float di=length(auge-ort.xyz);float gs=ort.w*(1.-smoothstep(34.,52.,di));float ca=cos(art.x),sa=sin(art.x);bool gras=art.y<3.5;vec3 lp=vec3(position.x*ca+position.z*sa,position.y,position.z*ca-position.x*sa)*gs*(gras?vec3(.62,1.35,.62):vec3(1.));float wi=sin(zeit*1.7+ort.x*.35+ort.z*.2)+.5*sin(zeit*4.1+ort.x*1.3);lp.xz+=vec2(.05,.03)*wi*position.y*position.y*gs;vec3 transformed=ort.xyz+lp;float ce=art.y;vMapUv=vec2((uv.x+mod(ce,4.))/4.,uv.y*.5+(ce<3.5?.5:0.));vK=vec4(art.zw,position.y,fract(ort.x*3.7));');
-      s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec4 vK;'], ['#include <map_fragment>', 'vec4 tx=texture2D(map,vMapUv);tx.a*=1.25;diffuseColor*=tx;diffuseColor.rgb*=mix(vec3(1.25,1.3,1.),vec3(1.9,1.6,1.05),vK.w)*mix(.62,1.25,vK.z*2.);'], ['#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection=1.;')], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*sunC*vK.x*.09;'], ...lichtChunk('vK.x', 'vK.y')]); });
+      s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec4 vK;'], ['#include <map_fragment>', 'vec4 tx=texture2D(map,vMapUv);tx.a*=1.25;diffuseColor*=tx;diffuseColor.rgb*=mix(vec3(1.25,1.3,1.),vec3(1.9,1.6,1.05),vK.w)*mix(.62,1.25,vK.z*2.);'], ['#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection=1.;')], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*sunC*vK.x*.09;'], ...lichtChunk('vK.x', 'vK.y', '.3')]); });
     // Grashalme: Farbe kommt aus derselben Bodentextur, darum gehen Wiese und Halme ineinander über
     this.hm = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }); this.hm.envMapIntensity = 0.9;
     luft(this.hm, s => { s.uniforms.tF = { value: A.boden }; s.uniforms.tN = { value: A.bodenN };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;attribute vec4 ort,art;attribute vec4 hl;varying vec3 vF;varying vec2 vS;uniform vec3 auge;uniform float zeit;uniform sampler2DArray tF,tN;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(sin(hl.x+art.x)*.35,1.,cos(hl.x+art.x)*.35));')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;attribute vec4 ort,art;attribute vec4 hl;varying vec3 vF;varying vec2 vS;uniform vec3 auge;uniform float zeit,halmB;uniform sampler2DArray tF,tN;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(sin(hl.x+art.x)*.35,1.,cos(hl.x+art.x)*.35));')
         .replace('#include <begin_vertex>', `float di=length(auge-ort.xyz),nah=1.-smoothstep(25.,38.,di);float a=hl.x+art.x,ca=cos(a),sa=sin(a),t=hl.w,h=ort.w*(.6+hl.z*.8)*nah;vec2 fu=vec2(cos(hl.x*5.+art.x),sin(hl.x*5.+art.x))*hl.y*.34;
-          float wi=(sin(zeit*1.6+ort.x*.3+ort.z*.22)+.5*sin(zeit*3.7+ort.x*1.1+hl.x))*.06;float bg=t*t*(.3+hl.z*.45)*h;vec3 transformed=ort.xyz+vec3(fu.x+sa*bg+wi*t*t*h*3.,t*h,fu.y+ca*bg+wi*t*t*h*2.);bool blu=art.y<.05&&hl.z>.62;float bg2=.017+.0011*di;if(blu){transformed=ort.xyz+vec3(fu.x,h*.75+.05+(t-.5)*bg2*2.4,fu.y);}transformed.xz+=vec2(ca,-sa)*position.x*(blu?(t>.2&&t<.8?bg2:0.):(.006+.0011*di)*(1.-t*.75));
-          vec2 P=ort.xz;float gm=texture(tN,vec3(P*.0083,2.)).b*.55+texture(tN,vec3(P.yx*.0021+.3,3.)).b*.45;vec3 c=textureLod(tF,vec3((P+fu)*.3,0.),4.).rgb;c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));vF=c*mix(.6,1.75,t)*mix(vec3(.85,1.,.85),vec3(1.25,1.08,.8),fract(hl.x*3.7+art.y));if(blu){float q=fract(art.y*311.);vF=q<.4?vec3(.85,.62,.04):q<.7?vec3(.8,.8,.76):vec3(.32,.12,.55);}vS=art.zw;`);
+          float wi=(sin(zeit*1.6+ort.x*.3+ort.z*.22)+.5*sin(zeit*3.7+ort.x*1.1+hl.x))*.06;float bg=t*t*(.3+hl.z*.45)*h;vec3 transformed=ort.xyz+vec3(fu.x+sa*bg+wi*t*t*h*3.,t*h,fu.y+ca*bg+wi*t*t*h*2.);bool blu=art.y<.05&&hl.z>.62;float bg2=.017+halmB*di;if(blu){transformed=ort.xyz+vec3(fu.x,h*.75+.05+(t-.5)*bg2*2.4,fu.y);}transformed.xz+=vec2(ca,-sa)*position.x*(blu?(t>.2&&t<.8?bg2:0.):(.006+halmB*di)*(1.-t*.75));
+          vec2 P=ort.xz;float gm=texture(tN,vec3(P*.0083,2.)).b*.55+texture(tN,vec3(P.yx*.0021+.3,3.)).b*.45;vec3 c=textureLod(tF,vec3((P+fu)*.3,0.),4.).rgb;c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));vF=c*mix(.6,1.75,t)*mix(vec3(.85,1.,.85),vec3(1.25,1.08,.8),fract(hl.x*3.7+art.y));vF=mix(vF,c,smoothstep(6.,26.,di)*clamp(halmB*350.-.38,0.,.55));if(blu){float q=fract(art.y*311.);vF=q<.4?vec3(.85,.62,.04):q<.7?vec3(.8,.8,.76):vec3(.32,.12,.55);}vS=art.zw;`);
       s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec3 vF;varying vec2 vS;'], ['#include <map_fragment>', 'diffuseColor.rgb=vF;'], ['#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection=1.;')], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vF*sunC*vS.x*(.05+.3*pow(max(dot(normalize(vWelt-cameraPosition),sunD),0.),4.));'], ...lichtChunk('vS.x', 'vS.y')]); });
     // Wasser: siehe wasser.js
     this.wm = wasserMaterial(luft, patch, lichtChunk);
