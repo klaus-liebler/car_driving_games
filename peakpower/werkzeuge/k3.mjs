@@ -1,0 +1,6 @@
+import {start} from './spiel.mjs';
+for(const [n,w,h,o] of [['quer',844,390,{stufe:0,auto:'murmel'}],['hoch',390,844,{stufe:0,auto:'murmel'}],['pc',1366,768,{stufe:1,berg:'region'}]]){const x=await start(w,h,o),p=x.p;p.on('pageerror',e=>console.log(n,'FEHLER',e.message));if(w<900)await p.evaluate(()=>document.body.classList.add('touch'));const S=k=>p.screenshot({path:`/tmp/w/m_${n}${k}.jpg`,type:'jpeg',quality:86});await S('M');console.log(n,await p.evaluate(()=>[document.getElementById('menue').scrollHeight,innerHeight,document.getElementById('start').getBoundingClientRect().bottom].join()));
+await p.click('#start',{noWaitAfter:true});
+if(n==='pc'){await p.evaluate(()=>{const a=pp.auto;a.setze(-178,1752,Math.PI);pp.welt.sofort=true;vor(.3);schritt(3)});await p.waitForTimeout(300);await S('F');const f=await p.evaluate(()=>{pp.auto.setze(-178,1745,Math.PI);vor(1);schritt(2);return pp.modus+' '+document.getElementById('fName').textContent});console.log(f);await S('G');await p.click('#fJa',{noWaitAfter:true});await p.evaluate(()=>schritt(3));console.log(await p.evaluate(()=>pp.auto.s.id+' '+pp.modus));await p.evaluate(()=>{pp.T.gas=1;vor(2.5);pp.T.re=1;vor(.7);schritt(2)});await S('H')}
+else{await p.evaluate(()=>{pp.T.gas=1;vor(2.5);pp.T.gas=0;pp.T.br=1;vor(2);pp.T.br=0;pp.T.li=1;vor(1);schritt(1)});await S('F')}await x.close()}
+process.exit()

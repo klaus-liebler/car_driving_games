@@ -1,0 +1,107 @@
+// Autos: aus Querschnitten gezogene Karosserien, eigene Entwürfe.
+import * as THREE from 'three';
+import { A } from './assets.js';
+
+// Stationen entlang z (hinten nach vorn): [z, halbe Breite, Unterkante, Schulterhöhe, Oberkante]
+// Kabine: [z, halbe Breite unten, Dachhöhe]
+export const SHAPES = {
+  habicht: {
+    body: [[-2.15, .78, .42, .72, .8], [-2.02, .92, .3, .78, .93], [-1.5, .98, .22, .8, .98], [-.8, .95, .2, .74, .92], [.2, .93, .2, .68, .82], [1, .96, .2, .7, .8], [1.55, .95, .22, .62, .72], [2, .84, .26, .48, .56], [2.2, .62, .3, .42, .46]],
+    cab: [[-1.75, .6, .9], [-1.2, .72, 1.14], [-.55, .76, 1.27], [0, .76, 1.25], [.55, .74, 1.02], [1.05, .66, .78]], roof: [-1.35, .28], wz: [-1.32, 1.36], wr: .36, wing: 'lip'
+  },
+  kiesel: {
+    body: [[-1.78, .74, .42, .82, .95], [-1.68, .86, .3, .88, 1.05], [-1.2, .92, .24, .86, 1.02], [-.4, .91, .22, .82, .96], [.4, .91, .22, .8, .94], [1, .92, .24, .78, .92], [1.5, .86, .26, .7, .82], [1.76, .7, .32, .58, .66]],
+    cab: [[-1.68, .66, 1.02], [-1.42, .76, 1.4], [-.8, .79, 1.52], [-.1, .79, 1.5], [.4, .77, 1.32], [1, .7, .92]], roof: [-1.4, .3], wz: [-1.14, 1.16], wr: .35, wing: 'top'
+  },
+  donnerkeil: {
+    body: [[-2.35, .84, .42, .84, .92], [-2.24, .96, .3, .9, 1.02], [-1.6, 1.02, .24, .88, 1.02], [-.8, .97, .22, .8, .94], [.2, .95, .22, .78, .92], [1.1, .99, .22, .82, .96], [1.8, .99, .24, .8, .92], [2.25, .95, .28, .72, .8], [2.36, .86, .34, .64, .68]],
+    cab: [[-2, .62, .98], [-1.3, .74, 1.2], [-.7, .77, 1.32], [-.2, .77, 1.31], [.25, .75, 1.14], [.7, .68, .9]], roof: [-1.3, .02], wz: [-1.42, 1.48], wr: .39, wing: 'duck', stripes: true
+  },
+  zitteraal: {
+    body: [[-2.2, .8, .4, .66, .74], [-2.05, .94, .26, .72, .86], [-1.4, .99, .2, .74, .9], [-.6, .93, .18, .66, .84], [.4, .92, .18, .6, .74], [1.2, .97, .18, .62, .7], [1.75, .95, .2, .5, .58], [2.25, .8, .24, .36, .4]],
+    cab: [[-1.95, .5, .82], [-1.2, .68, 1.06], [-.3, .74, 1.17], [.4, .74, 1.1], [1, .7, .88], [1.55, .56, .62]], roof: [-1.1, .1], wz: [-1.36, 1.4], wr: .37, wing: 'none', bar: true
+  }
+};
+const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+export function dense(st, per) {
+  const out = []; for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < per; k++) out.push(st[i].map((_, j) => cr(st[Math.max(0, i - 1)][j], st[i][j], st[i + 1][j], st[Math.min(st.length - 1, i + 2)][j], k / per)));
+  out.push(st[st.length - 1]); return out;
+}
+export function loft(rings, close) {
+  const n = rings.length, m = rings[0].length, pos = rings.flat(2), idx = [];
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < m - 1; k++) { const a = i * m + k, c = a + m; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+  if (close) for (const i of [0, n - 1]) { const c = pos.length / 3, r = rings[i], q = [0, 1, 2].map(j => r.reduce((s, p) => s + p[j], 0) / m), b = c + 1; pos.push(...q); r.forEach(p => pos.push(...p)); for (let k = 0; k < m; k++) { const e = b + (k + 1) % m; i ? idx.push(c, b + k, e) : idx.push(c, e, b + k); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const se = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+const bodyRing = ([z, w, y0, ys, yt]) => {
+  const r = [[w * .8, y0, z], [w * .97, y0 + .05, z], [w, y0 + (ys - y0) * .5, z]];
+  for (let k = 0; k <= 14; k++) { const a = Math.PI * k / 14; r.push([w * se(Math.cos(a), .42), ys + (yt - ys) * se(Math.sin(a), .75), z]); }
+  return r.concat([[-w, y0 + (ys - y0) * .5, z], [-w * .97, y0 + .05, z], [-w * .8, y0, z]]);
+};
+export const cabRing = (base, grow = 0) => ([z, w, yt]) => { const r = []; for (let k = 0; k <= 16; k++) { const a = Math.PI * k / 16, s = se(Math.sin(a), .7), y = base + (yt + grow - base) * s; r.push([(w * (1 - .2 * s) + grow) * se(Math.cos(a), .5), y, z]); } return r; };
+
+// Habicht: vereinfachtes Fotomodell (Quelle und Lizenz in assets.js)
+const dec = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+function photoCar(spec, D, M, ghost) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  D.geo ||= Object.fromEntries(Object.entries(D.parts).map(([k, o]) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(dec(o.p, Int16Array), v => v / 8000), 3)); q.setAttribute('normal', new THREE.BufferAttribute(dec(o.n, Int8Array), 3, true)); q.setIndex(new THREE.BufferAttribute(dec(o.i, o.b ? Uint32Array : Uint16Array), 1)); return [k, q]; }));
+  const P = (color, roughness, metalness = 0, x = {}) => M({ color, roughness, metalness, side: THREE.DoubleSide, ...x }), rear = P(0x300204, .4, 0, { emissive: 0xff1010, emissiveIntensity: 1.2 });
+  const mats = { paint: P(spec.color, .28, .45, { clearcoat: 1, clearcoatRoughness: .04, side: THREE.FrontSide }), paint2: P(0x17181b, .32, .5, { clearcoat: 1, clearcoatRoughness: .08 }), glass: P(0x0b1014, .03, 0, { transparent: true, opacity: .62, clearcoat: 1 }), dark: P(0x0c0d0f, .7), inner: P(0x101114, .6), seat: P(0x5a1410, .5), cloth: P(0x1c1c20, .92), metal: P(0x55585c, .4, .9), chrome: P(0xdddddd, .05, 1), signal: P(0x201000, .4, 0, { emissive: 0xff7a00, emissiveIntensity: .6 }), rear, front: P(0x111111, .4, 0, { emissive: 0xcfe0ff, emissiveIntensity: 4 }), rim: P(0xb9bdc2, .15, 1), rimD: P(0x15161a, .35, .6), brake: P(0xa01212, .3, .4), disc: P(0x77797c, .5, .9), tyre: P(0x101113, .85) };
+  const put = (k, m, p) => { const o = new THREE.Mesh(D.geo[k], mats[m]); o.castShadow = !ghost && m !== 'glass'; o.receiveShadow = !ghost; o.userData.keep = true; p.add(o); return o; };
+  const shell = []; for (const k in D.geo) if (k.startsWith('body.')) { const o = put(k, k.slice(5), body); if (k === 'body.glass') shell.push(o); }
+  // Lenkrad als eigenes, drehbares Teil
+  let wheel; if (D.steer) { const h = new THREE.Group(); wheel = new THREE.Group(); h.position.set(...D.steer.c); h.rotation.x = .2; h.add(wheel); body.add(h); for (const k in D.geo) if (k.startsWith('steer.')) put(k, k.slice(6), wheel); }
+  const wheels = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'].map(n => {
+    const c = D.wheels[n], left = c[0] > 0, h = new THREE.Group(), s = new THREE.Group(), a = new THREE.Group(), b = new THREE.Group(); h.position.set(left ? .985 : -.985, D.r, c[2]); a.rotation.y = b.rotation.y = left ? 0 : Math.PI; h.add(s, b); s.add(a);
+    for (const k in D.geo) if (k.startsWith('wheel.')) put(k, k.slice(6), k === 'wheel.brake' ? b : a); g.add(h); return { h, s, front: n.includes('Front') };
+  });
+  g.userData = { body, wheels, r: D.r, rear, wheel, shell }; return g;
+}
+
+export function buildCar(spec, ghost) {
+  const S = SHAPES[spec.id], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const M = o => ghost ? new THREE.MeshStandardMaterial({ color: 0xbfefff, emissive: 0x4fd0ff, emissiveIntensity: .35, transparent: true, opacity: .32, depthWrite: false }) : new THREE.MeshPhysicalMaterial(o);
+  if (spec.id === 'habicht' && A.auto_habicht) return photoCar(spec, A.auto_habicht, M, ghost);
+  const paint = M({ color: spec.color, metalness: .35, roughness: .32, clearcoat: 1, clearcoatRoughness: .06 });
+  const glass = M({ color: 0x0a0f16, metalness: .2, roughness: .05, clearcoat: 1 });
+  const dark = M({ color: 0x15171b, roughness: .7 }), rim = M({ color: 0x8d939b, metalness: .85, roughness: .3 }), tyre = M({ color: 0x111214, roughness: .9 });
+  const front = M({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 3 }), rear = M({ color: 0x5a0508, emissive: 0xff1a1a, emissiveIntensity: 1.2 });
+  const add = (geo, m, x = 0, y = 0, z = 0, p = body) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = !ghost; o.receiveShadow = !ghost; p.add(o); return o; };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const st = dense(S.body, 5), at = (list, z) => { let i = 1; while (i < list.length - 1 && list[i][0] < z) i++; const a = list[i - 1], b = list[i], t = (z - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * t); };
+  const shell = [add(loft(st.map(bodyRing), true), paint)];
+  const base = Math.min(...S.cab.map(c => at(st, c[0])[3])) - .02, cab = dense(S.cab, 5);
+  shell.push(add(loft(cab.map(cabRing(base)), true), glass));
+  shell.push(add(loft(cab.filter(c => c[0] > S.roof[0] && c[0] < S.roof[1]).map(c => cabRing(base, .014)(c).slice(5, 12))), paint));
+  // Nur vom Cockpit aus zu sehen: Haube ohne den Teil unter der Kabine
+  const zc = S.cab[S.cab.length - 1][0], hood = add(loft([at(st, zc - .02), ...st.filter(r => r[0] > zc)].map(bodyRing)), paint); hood.visible = hood.castShadow = false;
+  const L = S.body[S.body.length - 1][0], B = S.body[0][0], fr = at(st, L - .22), re = S.body[1];
+  // Schweller, Frontlippe, Diffusor
+  add(box(1.86, .1, 2.0), dark, 0, .22, 0); add(box(1.6, .07, .5), dark, 0, .25, L - .3); add(box(1.4, .2, .4), dark, 0, .36, B + .14);
+  // Leuchten sitzen auf den ausgewerteten Flächen
+  for (const q of [-1, 1]) {
+    const l = add(box(.42, .07, .1), front, q * fr[1] * .72, fr[3] + (fr[4] - fr[3]) * .25, L - .2 + .06); l.rotation.y = q * .35;
+    if (!S.bar) add(box(.5, .09, .08), rear, q * re[1] * .6, re[3] - .06, B - .0);
+  }
+  if (S.bar) { add(box(1.5, .05, .08), rear, 0, .64, B + .0); add(box(1.05, .035, .08), front, 0, .4, L - .03); }
+  if (S.stripes) { for (const q of [-1, 1]) add(box(.2, .012, 1.2), dark, q * .5, .972, 1.2); }
+  if (S.wing === 'lip') { add(box(1.7, .05, .3), dark, 0, 1.12, B + .2); for (const q of [-1, 1]) add(box(.05, .24, .18), dark, q * .6, 1.0, B + .25); }
+  if (S.wing === 'top') add(box(1.35, .05, .36), dark, 0, 1.46, -1.62);
+  if (S.wing === 'duck') { const d = add(box(1.84, .07, .34), paint, 0, 1.05, B + .14); d.rotation.x = .22; }
+  for (const q of [-1, 1]) { const m = add(box(.2, .12, .1), paint, q * 1.0, base + .22, S.cab[4][0] + .05); m.rotation.y = q * .2; shell.push(m); }
+  // Räder
+  const wheels = [], r = S.wr, tg = new THREE.CylinderGeometry(r, r, .27, 28).rotateZ(Math.PI / 2), rg = new THREE.CylinderGeometry(r * .68, r * .68, .28, 20).rotateZ(Math.PI / 2), arch = new THREE.CylinderGeometry(r * 1.17, r * 1.17, .1, 28).rotateZ(Math.PI / 2);
+  S.wz.forEach((z, a) => {
+    for (const q of [-1, 1]) {
+      const w = at(st, z)[1]; shell.push(add(arch, dark, q * (w - .035), r + .03, z));
+      const h = new THREE.Group(), s = new THREE.Group(); h.position.set(q * (w - .06), r, z); h.add(s); g.add(h);
+      add(tg, tyre, 0, 0, 0, s); add(rg, dark, q * .004, 0, 0, s);
+      for (let k = 0; k < 5; k++) { const p = add(box(.03, r * 1.3, .07), rim, q * .145, 0, 0, s); p.rotation.x = k * Math.PI / 5; }
+      add(new THREE.TorusGeometry(r * .68, .022, 6, 28).rotateY(Math.PI / 2), rim, q * .14, 0, 0, s);
+      wheels.push({ h, s, front: a === 1 });
+    }
+  });
+  g.userData = { body, wheels, r, rear, len: L, shell, hood, base };
+  return g;
+}

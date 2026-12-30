@@ -1,0 +1,10 @@
+// Navi: Rechenzeit, überall eine Route?, Akkuprognose, Testfahrten nur nach Navi (Start an beliebiger Stelle, Ladestation, dann Gipfel)
+import {Berg,BERGE,zufallsBerg} from '../js/berg.js';import {Navi} from '../js/navi.js';import {Auto,AUTOS,Lotse,DT} from '../js/sim.js';import fs from 'fs';const F=JSON.parse(fs.readFileSync(new URL('../assets/felsen.json',import.meta.url)));
+const n=+process.argv[2],b=new Berg(n<10?BERGE[n]:zufallsBerg(n),F);let t=performance.now();const N=new Navi(b);console.log(b.def.name,'Felder',(performance.now()-t)|0,'ms, Stationen',b.lader.length);
+let ohne=0,zahl=0,steil=0;t=performance.now();for(let x=-200;x<=200;x+=20)for(let z=0;z<b.L;z+=20){zahl++;const W=N.route(N.gipfel,x,z);if(!W)ohne++}console.log('Route fehlt',ohne,'von',zahl,'je Route',((performance.now()-t)/zahl).toFixed(2),'ms');
+const W0=N.route(N.gipfel,0,0);for(let i=0,l='';i<W0.length;i+=40){const h=N.hinweis(W0.slice(i));l+=(h?h.k+' '+h.m:'frei')+', ';if(i+40>=W0.length)console.log(l)}
+// links/rechts prüfen: Fahrzeug nach +z, rechts laut re()
+{const a=new Auto(b,AUTOS[0]);console.log('rechts bei Fahrt bergauf',a.re().map(v=>v.toFixed(1)).join())}
+for(const s of AUTOS){const a=new Auto(b,s);const p=N.bedarf(W0)/(s.akku*3600);const ort=[[0,0],[-120,b.L*.3],[110,b.L*.55]];for(const [x,z] of ort){const o=N.einstieg(N.gipfel,x,z),w=N.r.w;const a=new Auto(b,s);if(x||z){a.setze(N.r.X(o%w),N.r.Z((o/w)|0),0)}for(let i=0;i<200;i++)a.schritt({});const l=new Lotse(a,.9);let ziel=x?N.station(a.p[0],a.p[2]):N.gipfel,st=x?'':'-',k=0;const y=a.p[1],ak=a.akku;
+ while(a.zeit<520&&!a.fertig&&k<120*560){if(k%48==0){const W=N.route(ziel,a.p[0],a.p[2]);if(W){l.W=W;l.i=0}}let e=l.eingabe();if(ziel.art=='laden'){const d=Math.hypot(a.p[0]-ziel.x,a.p[2]-ziel.z);if(d<25&&a.tempo>1.5+d*.2)e={...e,gas:0,bremse:.8}}if(ziel.art=='laden'&&Math.hypot(a.p[0]-ziel.x,a.p[2]-ziel.z)<5){e={hand:true,bremse:a.vf>.3?1:0};l.fest=0;if(a.lader){st='geladen';ziel=N.gipfel}}a.schritt(e);a.ev.length=0;k++}
+ console.log(s.name.padEnd(10),x|0,z|0,st,a.fertig,'Zeit',a.zeit|0,'Hm',a.hoch|0,'Resets',a.ruecks,x?'':'Akku Prognose '+(1-p).toFixed(2)+' real '+a.akku.toFixed(2))}}

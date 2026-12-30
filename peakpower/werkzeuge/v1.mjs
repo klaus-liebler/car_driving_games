@@ -1,0 +1,12 @@
+// Vollbild, Stufenwahl, Speichern, selbsttätiges Vereinfachen, Handy quer und hoch
+import {start} from './spiel.mjs';const x=await start(844,390,{stufe:0,auto:'bock',fest:false}),p=x.p;const S=n=>p.screenshot({path:`/tmp/w/${n}.jpg`,type:'jpeg',quality:88}),st=()=>p.evaluate(()=>[!!document.fullscreenElement,pp.E.stufe,pp.E.voll,pp.modus,pp.welt.fein,document.getElementById('hq').textContent,document.getElementById('voll').textContent].join());
+const netz=[];p.on('request',r=>/webp/.test(r.url())&&netz.push(r.url().split('/').slice(-2).join('/')));
+await p.evaluate(()=>document.body.classList.add('touch'));await S('v0');console.log('Start',await st());
+await p.click('#voll');await p.waitForTimeout(500);console.log('voll an',await st());await p.click('#hq');await p.waitForTimeout(1500);console.log('Stufe weiter',await st(),'geladen',netz.length,netz.filter(n=>n.startsWith('klein')).length);await p.click('#hq');await p.waitForTimeout(300);await p.click('#hq');await p.waitForTimeout(1500);console.log('zurück',await st());
+await p.click('#start',{noWaitAfter:true});await p.evaluate(()=>{pp.T.gas=1;vor(4);schritt(2)});await p.waitForTimeout(300);await S('v1');await p.evaluate(()=>document.exitFullscreen());await p.waitForTimeout(400);console.log('Verlassen ohne Knopf',await st());await S('v2');await p.click('#pWeiter');await p.click('#bVoll');await p.waitForTimeout(400);console.log('Knopf in Fahrt',await st());
+await p.click('#bVoll');await p.waitForTimeout(400);console.log('aus per Knopf',await st());
+await p.evaluate(()=>{pp.E.fest=false;pp.grafik(2)});await p.waitForTimeout(1500);await p.evaluate(()=>{const r=pp.welt.bild;pp.welt.bild=()=>{};schritt(50,100);pp.welt.bild=r});console.log('lahm 5 s',await st());await p.evaluate(()=>{const r=pp.welt.bild;pp.welt.bild=()=>{};schritt(100,100);pp.welt.bild=r});await p.waitForTimeout(1500);console.log('lahm 15 s',await st(),await p.evaluate(()=>pp.welt.r.domElement.width));
+await p.setViewportSize({width:390,height:844});await p.evaluate(()=>schritt(2));await S('v3');
+// Vollbild gesperrt
+await p.reload();await p.evaluate(()=>{});await x.close();
+const y=await start(390,844,{stufe:0}),q=y.p;await q.evaluate(()=>{Element.prototype.requestFullscreen=()=>Promise.reject(new TypeError('gesperrt'))});await q.click('#voll');await q.waitForTimeout(200);console.log('gesperrt:',await q.innerText('#voll'));await q.screenshot({path:'/tmp/w/v4.jpg',type:'jpeg'});await y.close();

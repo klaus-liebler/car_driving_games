@@ -1,0 +1,3 @@
+import {Berg,BERGE,zufallsBerg,GRIP,NAMEN} from '../js/berg.js';import fs from 'fs';const F=JSON.parse(fs.readFileSync(new URL('../assets/felsen.json',import.meta.url)));
+for(const d of process.argv[2]?[...BERGE,...process.argv[2].split(",").map(n=>zufallsBerg(+n))]:[...BERGE,zufallsBerg(1),zufallsBerg(2),zufallsBerg(3),zufallsBerg(4),zufallsBerg(5)]){const t=Date.now(),b=new Berg(d,F);let l=0;if(b.weg)for(let i=1;i<b.weg.length;i++)l+=Math.hypot(b.weg[i][0]-b.weg[i-1][0],b.weg[i][1]-b.weg[i-1][1]);
+console.log(d.name,Date.now()-t,'ms Versuch',b.versuch,'Weg',l|0,'von',d.len|0,'Hm',b.rise|0,'Bäume',b.baeume.length,'Steine',b.steine.length,'Brücken',b.bruecken.length,'Lader',b.lader?.length)}

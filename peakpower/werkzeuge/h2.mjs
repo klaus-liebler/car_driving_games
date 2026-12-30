@@ -1,0 +1,1 @@
+import {start} from './spiel.mjs';const x=await start(1366,768,{stufe:0});await x.p.screenshot({path:'/tmp/w/e.jpg',type:'jpeg'});console.log(await x.p.evaluate(()=>[mMehr.getBoundingClientRect().bottom,menue.scrollHeight,innerHeight]));process.exit()

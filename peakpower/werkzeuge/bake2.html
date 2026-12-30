@@ -1,0 +1,31 @@
+<body><script type="importmap">{"imports":{"three":"/three/build/three.module.min.js","three/addons/":"/three/examples/jsm/"}}</script><script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const r=new THREE.WebGLRenderer({antialias:false,alpha:true,preserveDrawingBuffer:true});r.toneMapping=THREE.NoToneMapping;r.setClearColor(0,0);r.autoClear=false;
+const load=a=>new GLTFLoader().loadAsync('/m/'+a+'/'+a+'.gltf').then(g=>g.scene);
+// Farbe mit eingebackener Verschattung zum Stamm hin; wedge: nur Nadeln im Winkelbereich um die Ebene
+const mat=(m,u,alpha)=>{const q=new THREE.MeshBasicMaterial({map:m.map,side:2,alphaTest:alpha?.4:0});q.onBeforeCompile=s=>{Object.assign(s.uniforms,u);
+ s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW,vNn;').replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;vNn=normalize(mat3(modelMatrix)*normal);');
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vW,vNn;uniform float wedge,rad,ang;').replace('#include <map_fragment>',`#include <map_fragment>
+ float rr=length(vW.xz);if(wedge>0.){float a=atan(vW.x,vW.z)-1.5707963;a=mod(a+1.5707963,3.1415927)-1.5707963;if(abs(a)>wedge&&rr>.12)discard;}
+ diffuseColor.rgb*=mix(.42,1.,smoothstep(0.,1.,rr/rad))*(.78+.22*vNn.y*(gl_FrontFacing?1.:-1.));`)};return q};
+const SS=3;
+async function grab(W,H,cw,ch,cells){ // cells: [scene, halfW, H]
+ const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.imageSmoothingQuality='high';const cols=Math.floor(W/cw);r.setSize(cw*SS,ch*SS,false);
+ cells.forEach(([s,hw,hh,pre],i)=>{pre?.();r.clear();const cam=new THREE.OrthographicCamera(-hw,hw,hh,0,.01,100);cam.position.set(0,0,50);r.render(s,cam);g.drawImage(r.domElement,(i%cols)*cw,Math.floor(i/cols)*ch,cw,ch)});return c.toDataURL()}
+window.trees=async()=>{const g=await load('fir_tree_01'),out={types:[]},near=[],far=[];
+ for(const n of 'abc'){const o=g.getObjectByName('fir_tree_01_'+n+'_LOD0');o.position.set(0,0,0);const u={wedge:{value:0},rad:{value:2.6},ang:{value:0}};const p=new THREE.Group(),s=new THREE.Scene();p.add(o);s.add(p);
+  o.updateMatrixWorld(true);let trunk=[],top=0,rmax=0;o.traverse(m=>{if(!m.isMesh)return;const P=m.geometry.attributes.position;const nm=m.material.name;for(let i=0;i<P.count;i+=7){top=Math.max(top,P.getY(i));rmax=Math.max(rmax,Math.hypot(P.getX(i),P.getZ(i)))}
+   if(/trunk/.test(nm)){for(let k=0;k<13;k++){let x=0,z=0,c=0,R=0;const y=k*1.45;const l=[];for(let i=0;i<P.count;i+=3)if(Math.abs(P.getY(i)-y)<.35){l.push([P.getX(i),P.getZ(i)])}if(l.length<8)break;for(const q of l){x+=q[0];z+=q[1]}x/=l.length;z/=l.length;for(const q of l)R+=Math.hypot(q[0]-x,q[1]-z);trunk.push([+x.toFixed(3),y,+z.toFixed(3),+(R/l.length).toFixed(3)])}}
+   m.material=mat(m.material,u,false)});
+  const H=top+.1,hw=rmax+.05;out.types.push({H:+H.toFixed(2),hw:+hw.toFixed(2),trunk});
+  for(let k=0;k<6;k++)near.push([s,hw,H,()=>{p.rotation.y=k*Math.PI/6;u.wedge.value=.42}]);
+  for(let k=0;k<8;k++)far.push([s,hw,H,()=>{p.rotation.y=k*Math.PI/4;u.wedge.value=0}]);}
+ out.near=await grab(2304,2048,256,1024,near);out.far=await grab(3072,3072,384,1024,far);return out};
+window.herbs=async()=>{const gm=await load('grass_medium_01'),fe=await load('fern_02'),sh=await load('shrub_04'),cells=[];let sd=5;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+ const u={wedge:{value:0},rad:{value:.35},ang:{value:0}};for(const q of [gm,fe,sh])q.traverse(m=>{if(m.isMesh)m.material=mat(m.material,u,m.material.transparent||m.material.alphaTest>0||true)});
+ const pick=(g,re)=>g.children.filter(c=>re.test(c.name));
+ const patch=(src,n,sp,sc,hw,hh)=>{const s=new THREE.Scene();for(let i=0;i<n;i++){const o=src[Math.floor(rnd()*src.length)].clone(true);const a=rnd()*6.28,d=Math.sqrt(rnd())*sp;o.position.set(Math.cos(a)*d,0,Math.sin(a)*d);o.rotation.y=rnd()*6.28;o.scale.setScalar(sc*(.7+rnd()*.6));s.add(o)}cells.push([s,hw,hh])};
+ const lg=pick(gm,/large|small/);patch(lg,34,.36,1.1,.5,.5);patch(lg,26,.3,1.5,.5,.5);patch(lg,22,.34,.8,.5,.5);patch(pick(gm,/large/),16,.2,1.7,.5,.5);
+ const shr=sh.children;patch(shr,9,.1,1.1,.5,.5);patch(shr,7,.08,1.3,.5,.5);patch(fe.children,3,.12,.8,.5,.5);patch(fe.children,2,.08,.8,.5,.5);
+ return [await grab(2048,1024,512,512,cells),sh.children.map(c=>c.name+c.children.length)]};
+window.ready=1;</script></body>

@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Fahrzeugmodelle mit ungeklärter Lizenz gehören nicht ins Repository
+*.glb

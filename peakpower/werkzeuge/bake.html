@@ -1,0 +1,25 @@
+<body><script type="importmap">{"imports":{"three":"/three/build/three.module.min.js","three/addons/":"/three/examples/jsm/"}}</script><script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const r=new THREE.WebGLRenderer({antialias:false,alpha:true,preserveDrawingBuffer:true});r.toneMapping=THREE.NoToneMapping;
+const tl=new THREE.TextureLoader();
+const load=async(a,al)=>{const g=await new GLTFLoader().loadAsync('/m/'+a+'/'+a+'.gltf');if(al){const t=await tl.loadAsync('/m/'+a+'/'+al);t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;g.scene.traverse(o=>{if(o.isMesh&&o.material.transparent){o.material.alphaMap=t}})}return g.scene};
+// cells: [Szene, Knotenname, Drehung]
+window.bake=async(cells,w,h,cols,maxH)=>{
+ const rows=Math.ceil(cells.length/cols),SS=2;r.setSize(w*cols*SS,h*rows*SS,false);r.setScissorTest(true);r.autoClear=false;r.setClearColor(0,0);
+ const out={sizes:[]};const src={};for(const c of cells)src[c[0]]??=await load(c[0],c[3]);
+ for(const pass of ['c','n']){r.setScissor(0,0,w*cols*SS,h*rows*SS);r.setViewport(0,0,w*cols*SS,h*rows*SS);r.clear();
+  for(let i=0;i<cells.length;i++){const [a,node,rot]=cells[i],s=new THREE.Scene(),o=(node?src[a].getObjectByName(node):src[a]).clone(true);
+   if(node)o.position.set(0,0,0);const p=new THREE.Group();p.add(o);p.rotation.y=rot;s.add(p);s.updateMatrixWorld(true);
+   const b=new THREE.Box3().setFromObject(p,true),H=b.max.y-Math.max(b.min.y,-.02),cx=(b.min.x+b.max.x)/2,hw=Math.max((b.max.x-b.min.x)/2,H*w/h/2),HH=Math.max(H,hw*2*h/w);
+   const cam=new THREE.OrthographicCamera(cx-hw,cx+hw,HH,0,.01,200);cam.position.set(0,0,100);
+   if(pass=='c')out.sizes.push({H:HH,W:hw*2});
+   o.traverse(m=>{if(m.isMesh){const q=m.material,al=q.alphaMap||null;m.material=pass=='c'?new THREE.MeshLambertMaterial({map:q.map,alphaMap:al,alphaTest:al?.35:0,side:2}):new THREE.MeshNormalMaterial({normalMap:q.normalMap,side:2});
+     if(pass=='n'&&al){m.material.onBeforeCompile=sh=>{sh.uniforms.am={value:al};sh.vertexShader=sh.vertexShader.replace('void main() {','varying vec2 vU2;void main(){vU2=uv;');sh.fragmentShader=sh.fragmentShader.replace('void main() {','varying vec2 vU2;uniform sampler2D am;void main(){if(texture2D(am,vU2).g<.35)discard;')}}}});
+   const x=(i%cols)*w*SS,y=(rows-1-Math.floor(i/cols))*h*SS;
+   // weiches Grundlicht mit Tiefe im Innern
+   s.add(new THREE.HemisphereLight(0xffffff,0x707070,2.6));const d=new THREE.DirectionalLight(0xffffff,.9);d.position.set(.3,1,.7);s.add(d);
+   r.setViewport(x,y,w*SS,h*SS);r.setScissor(x,y,w*SS,h*SS);r.render(s,cam);}
+  const c=document.createElement('canvas');c.width=w*cols;c.height=h*rows;const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(r.domElement,0,0,c.width,c.height);out[pass]=c.toDataURL('image/png');}
+ return out};
+window.ready=1;
+</script></body>

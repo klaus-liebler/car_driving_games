@@ -1,0 +1,23 @@
+// Klang: Elektromotoren, Reifen, Wasser, Wind und Schläge, alles berechnet
+import { Klang } from '../../car_driving_common/js/klang.js';
+export class Ton extends Klang {
+  constructor() { super(0.75); }
+  aufbau({ c, regler: g, filter: f, rauschen: r }) {
+    this.mg = g(0, this.fx); const mf = f('lowpass', 3800, 0.6, this.mg); this.mo = [['sine', 1, 0.5], ['triangle', 2.01, 0.2], ['sine', 5.95, 0.11], ['sawtooth', 0.5, 0.07], ['sine', 11.9, 0.035]].map(([t, q, v]) => { const o = c.createOscillator(); o.type = t; o.connect(g(v, mf)); o.start(); return { o, q }; });
+    this.rg = g(0, this.fx); this.rf = f('bandpass', 420, 0.7, this.rg); r(this.rf); this.kg = g(0, this.fx); this.kf = f('bandpass', 2400, 0.8, this.kg); r(this.kf); this.wg = g(0, this.fx); r(f('lowpass', 900, 0.3, this.wg)); this.wh = g(0, this.fx); r(f('bandpass', 3000, 0.5, this.wh)); this.cg = g(0, this.fx); this.co = c.createOscillator(); this.co.type = 'square'; this.co.connect(f('bandpass', 950, 1.1, this.cg)); this.co.start(); this.lg = g(0.02, this.aus); this.lf = f('bandpass', 300, 0.5, this.lg); r(this.lf);
+  }
+  bild(a, aktiv, bach, h) {
+    if (!this.c) return; const t = this.c.currentTime, s = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k); s(this.fx.gain, aktiv ? 1 : 0, 0.15); s(this.lg.gain, 0.012 + 0.035 * Math.min(1, h) * (0.7 + 0.3 * Math.sin(t * 0.4)), 0.5); s(this.lf.frequency, 260 + 160 * Math.sin(t * 0.23) + 200 * h, 0.5); if (!a) return;
+    const rad = Math.max(...a.r.map(r => Math.abs(r.vdreh))), last = Math.max(a.gas, a.rueck || 0), n = 70 + rad * 62; for (const m of this.mo) s(m.o.frequency, n * m.q, 0.04); s(this.mg.gain, Math.min(1, rad * 0.6 + last * 0.5) * (0.035 + 0.13 * last + (a.br && rad > 2 ? 0.07 : 0)));
+    const lk = a.s.kette ? Math.max(Math.abs(a.r[0].vdreh), Math.abs(a.r[1].vdreh)) : 0; s(this.co.frequency, 4 + lk * 6.7); s(this.cg.gain, Math.min(0.11, lk * 0.022)); // Kettenglieder über dem Antriebsrad
+    const l = a.r.find(r => r.boden)?.lage ?? 0, v = a.tempo, bo = a.anBoden ? 1 : 0, koernig = l === 2 || l === 6 || l === 3; s(this.rg.gain, bo * Math.min(0.2, v * 0.014) * (l === 4 ? 0.7 : 1)); s(this.rf.frequency, l === 4 ? 900 : koernig ? 620 : 300); s(this.kg.gain, bo * (Math.min(0.12, v * 0.008) * (koernig ? 1 : l === 5 ? 0.35 : 0.12) + a.schlupf * (l === 5 ? 0.08 : 0.17))); s(this.kf.frequency, l === 5 ? 4200 : l === 4 ? 3300 : 2000);
+    const w = Math.max(0, 1 - bach / 45) ** 2; s(this.wg.gain, w * 0.16 + (a.tief > 0.05 ? Math.min(0.35, v * 0.06) : 0), 0.1); s(this.wh.gain, w * 0.045 + (a.tief > 0.05 ? Math.min(0.12, v * 0.02) : 0), 0.1);
+  }
+  stoss(v) { if (!this.c) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), k = Math.min(1, v / 7); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.16); g.gain.setValueAtTime(0.55 * k, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28); o.connect(g); g.connect(this.aus); o.start(t); o.stop(t + 0.3); const s = c.createBufferSource(), h = c.createGain(), f = c.createBiquadFilter(); s.buffer = this.nb; f.type = 'bandpass'; f.frequency.value = 1100; h.gain.setValueAtTime(0.35 * k, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.12); s.connect(f); f.connect(h); h.connect(this.aus); s.start(t, Math.random()); s.stop(t + 0.15); }
+  toene(l, d = 0.11) { super.toene(l, d, { laut: 0.16, art: 'triangle', ein: 0.01, dauer: 0.5 }); }
+  // Einzelne Töne: Kuhglocke, Pfiff des Murmeltiers, Abbruch
+  klang(art, L, dauer, laut, von = 0) { if (!this.c) return; const c = this.c, t = c.currentTime + von, g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(laut, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + dauer); g.connect(this.aus); for (const [q, v, q1] of L) { const o = c.createOscillator(), h = c.createGain(); o.type = art; o.frequency.setValueAtTime(q, t); if (q1) o.frequency.exponentialRampToValueAtTime(q1, t + dauer); h.gain.value = v; o.connect(h); h.connect(g); o.start(t); o.stop(t + dauer + 0.02); } }
+  glocke(d, nr = 0) { const q = 520 + nr * 37 % 260, v = 0.07 * Math.max(0, 1 - d / 75) ** 1.5; for (let i = 0; i < 2 + nr % 3; i++) this.klang('sine', [[q, 1], [q * 1.51, 0.6], [q * 2.32, 0.4], [q * 3.7, 0.22]], 0.5, v * (0.6 + 0.4 * Math.sin(i * 2.1 + nr)), i * 0.31 + (i % 2) * 0.09); }
+  pfiff(d) { const v = 0.09 * Math.max(0.1, 1 - d / 60); this.klang('sine', [[2900, 1, 2300], [5800, 0.15, 4600]], 0.26, v); this.klang('sine', [[2900, 1, 2350]], 0.22, v * 0.7, 0.42); }
+  nein() { this.klang('sawtooth', [[196, 0.6, 180], [98, 0.8, 92], [233, 0.4, 215]], 0.55, 0.3); this.klang('sawtooth', [[147, 0.7, 120], [73.4, 0.9, 60], [175, 0.4, 145]], 1.1, 0.34, 0.42); }
+}

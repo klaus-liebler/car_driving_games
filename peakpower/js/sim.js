@@ -1,0 +1,144 @@
+// Fahrphysik: Starrkörper mit Einzelradfederung auf dem echten Gelände. Fester Takt, ohne Grafik, läuft auch in Node.
+import { klemm as clamp } from '../../car_driving_common/js/mathe.js';
+export const DT = 1 / 120, G = 9.81;
+// Strafsekunden je berührter Sache, eine Sekunde steht für 50 Euro
+export const BUSSE = { zaun: 4, tor: 5, stadel: 10, huette: 15, mast: 20, lift: 20, pv: 20, rad: 30 }, EURO = 50;
+const SUB = 2, H = DT / SUB;
+
+// Eigene Elektro-Prototypen. acc: Zugkraft je kg am Stand, kw: Leistung je kg (W/kg), akku in Wh je kg (Spielwert),
+// kette: Leit- und Antriebsrad (z, y, r), Drehrate im Stand in rad/s, Vorteil auf losem Grund (weich)
+// hub: Federweg, griff/eis: Reifenfaktor, watt: Wattiefe, hinten: Lenkanteil der Hinterachse, pv: Solarleistung W/kg
+export const AUTOS = [
+  { id: 'gams', name: 'Gämse', art: 'Vier Radmotoren', info: 'Leicht, wendig, verzeiht viel. Beide Achsen lenken.', acc: 9.6, kw: 62, vmax: 21, akku: 3.3, hub: 0.34, rad: 0.42, griff: 1.03, eis: 1, watt: 0.7, hinten: 0.45, l: 1.32, b: 0.86, hoch: 1.55, xs: [1.32, -1.32], farbe: 0xe86a1c },
+  { id: 'bock', name: 'Steinbock', art: 'Schwerer Kletterer', info: 'Riesiger Federweg, viel Kraft, großer Akku. Oben eher gemütlich.', acc: 11.2, kw: 48, vmax: 16.5, akku: 3.9, hub: 0.52, rad: 0.54, griff: 1.1, eis: 1, watt: 1.0, hinten: 0.6, l: 1.5, b: 1.0, hoch: 1.95, xs: [1.5, -1.5], farbe: 0x4d6b52 },
+  { id: 'firn', name: 'Firnfuchs', art: 'Sechsrad mit Spikes', info: 'Sechs angetriebene Räder mit Spikes. Zuhause auf Firn und Blankeis.', acc: 9.8, kw: 54, vmax: 18.5, akku: 3.5, hub: 0.36, rad: 0.43, griff: 0.98, eis: 2.35, watt: 0.75, hinten: 0.7, l: 1.75, b: 0.92, hoch: 1.7, xs: [1.75, 0, -1.75], farbe: 0xd8dde2 },
+  { id: 'sonne', name: 'Heliotrop', art: 'PV-Prototyp', info: 'Fährt mit Sonne: große Module auf dem Dach, kleiner Pufferakku. Im Schatten kriecht es nur noch.', acc: 8.6, kw: 40, vmax: 17, akku: 0.32, hub: 0.36, rad: 0.45, griff: 1.02, eis: 1.05, watt: 0.65, hinten: 0.5, l: 1.62, b: 1.02, hoch: 1.75, xs: [1.62, -1.62], pv: 27, farbe: 0x1d4f91 },
+  { id: 'murmel', name: 'Murmel', art: 'Kettenfahrzeug', info: 'Zwei Gummiketten, dreht auf der Stelle. Krallt sich in Geröll und Firn und watet am tiefsten, ist aber langsam.', acc: 12, kw: 46, vmax: 13.5, akku: 4.2, hub: 0.3, rad: 0.3, griff: 1.12, eis: 1.7, watt: 1.05, hinten: 0, l: 1.55, b: 0.9, hoch: 1.75, xs: [1.23, 0.41, -0.41, -1.23], kette: { z: 1.78, y: 0.2, r: 0.27, dreh: 1.9, weich: 1.2 }, farbe: 0xa3282c }
+];
+
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]);
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], norm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+export class Auto {
+  constructor(berg, spec, o = {}) { this.b = berg; this.s = spec; this.o = o; this.ev = [];
+    this.r = spec.xs.flatMap((z, i) => [-1, 1].map(q => ({ q, z0: z, achse: i, lok: [q * spec.b, 0, z], vorn: z > 0.1 ? 1 : z < -0.1 ? -1 : 0, c: 0, len: spec.hub, boden: false, dreh: 0, vdreh: 0, slip: 0, lage: 0, N: 0 }))); this.nr = this.r.length; if (spec.kette) { const k = spec.kette; this.kd = [0, 0]; for (const z of [k.z, -k.z]) for (const q of [-1, 1]) this.r.push({ q, z0: z, leit: true, rad: k.r, lok: [q * spec.b, k.y + spec.hub - 0.12, z], vorn: 0, c: 0, len: spec.hub, boden: false, dreh: 0, vdreh: 0, slip: 0, lage: 0, N: 0 }); } this.nah = []; this.neu(); }
+  neu() { Object.assign(this, { zeit: 0, akku: 1, hoch: 0, hochZeit: 0, strafe: 0, busse: 0, ruhe: 0, zuletzt: null, ruecks: 0, fertig: null, flut: 0, kopf: 0, gestartet: false, weg: 0, geborgen: 0, rekW: 0, kwh: 0, pvW: 0, sonne: 1, leer: 0, sicher: [] }); this.setze(this.b.start.x, this.b.start.z, this.b.start.dir || 0); this.y0 = this.p[1]; }
+  // aufrecht auf den Hang stellen; dir: Blickrichtung (0 = bergauf)
+  setze(x, z, dir) { const b = this.b, h = (a, c) => b.flaeche(a, c), n = norm([h(x - 1.2, z) - h(x + 1.2, z), 2.4, h(x, z - 1.2) - h(x, z + 1.2)]), y = Math.max(h(x, z), h(x + 1, z + 1.4), h(x - 1, z + 1.4), h(x + 1, z - 1.4), h(x - 1, z - 1.4));
+    this.f = [Math.sin(dir), 0, Math.cos(dir)]; this.u = n; this.f = norm(add(this.f, n, -dot(this.f, n))); this.p = [x, Math.max(h(x, z) + 0.15, y - 0.3) + this.s.rad + this.s.hub * 0.6, z]; this.v = [0, 0, 0]; this.om = [0, 0, 0]; this.lenk = 0; this.gas = 0; this.luftZ = 0; this.kopf = 0; this.flut = 0; this.tief = 0; for (const r of this.r) { r.c = 0; r.vdreh = 0; } }
+  get tempo() { return len(this.v); }
+  get vf() { return dot(this.v, this.f); }
+  get hm() { return this.p[1] - this.y0; }
+  re() { return cross(this.f, this.u); }  // rechts
+  welt(l) { const f = this.f, u = this.u, r = this.re(); return [r[0] * l[0] + u[0] * l[1] + f[0] * l[2], r[1] * l[0] + u[1] * l[1] + f[1] * l[2], r[2] * l[0] + u[2] * l[1] + f[2] * l[2]]; }
+  kraft(F, arm) { this.F = add(this.F, F); this.T = add(this.T, cross(arm, F)); }
+
+  schritt(inp) {
+    const s = this.s, b = this.b; if (this.fertig) inp = { gas: 0, bremse: 1, lenk: 0 };
+    if (!this.gestartet && (inp.gas || inp.bremse)) this.gestartet = true; if (this.gestartet && !this.fertig) this.zeit += DT;
+    const v = this.tempo, vf = this.vf; let gas = inp.gas || 0, br = inp.bremse || 0, rueck = 0;
+    // Bremse im Stand wird zum Rückwärtsgang
+    if (br > 0.05 && vf < 0.6 && !inp.hand && !inp.halt) { rueck = br; br = 0; } if (gas > 0.05 && vf < -0.6) { br = gas; gas = 0; }
+    const leer = this.akku <= 0 && !s.pv; const kw = this.kwMax = s.pv && this.akku < 0.02 ? Math.max(5, this.pvW * 0.9) : s.kw; if (leer) { gas *= 0; rueck = 0; }
+    const ziel = clamp(inp.lenk || 0, -1, 1), rate = Math.abs(ziel) < Math.abs(this.lenk) ? 5 : 3; this.lenk += clamp(ziel - this.lenk, -rate * DT, rate * DT); this.gas = gas; this.br = br; this.rueck = rueck;
+    const lw = this.lenk * 0.62 / (1 + (v / 9) ** 1.5), nr = this.nr, K = s.kette; let arbeit = 0; this.dreht = K && !leer && !this.fertig ? -this.lenk * K.dreh / (1 + (v / 9) ** 1.5) * (rueck || vf < -0.6 ? -1 : 1) : 0; if (K && Math.abs(inp.lenk || 0) > 0.1) this.gestartet = true; this.reg = 0; this.schlupf = 0; this.rutsch = 0;
+    for (let sub = 0; sub < SUB; sub++) {
+      this.F = [0, -G, 0]; this.T = [0, 0, 0]; const re = this.re(), u = this.u, f = this.f; let boden = 0, Ns = 0;
+      for (const r of this.r) this.feder(r, re);
+      for (const r of this.r) if (r.boden) { boden++; Ns += r.N; }
+      // Zugkraft: elektrisch einzeln verteilt, dahin wo Last auf dem Rad ist
+      const vv = Math.max(Math.abs(vf), kw < 20 ? 0.5 : 1.5), vk = this.o.vmax || s.vmax, zug = gas ? Math.min(s.acc, kw / vv) * gas * clamp((vk - vf) * 0.8, 0, 1) : rueck ? -Math.min(s.acc, kw / vv) * rueck * clamp((5 + vf) * 0.8, 0, 1) : 0;
+      for (const r of this.r) this.reifen(r, zug * (Ns > 0.1 ? 0.7 * r.N / Ns + 0.3 / Math.max(1, boden) : 0), br, inp.hand, lw, nr, (gas || rueck) ? 0 : 1); arbeit += (this.lenkA || 0); this.lenkA = 0; arbeit += Math.max(0, zug * vf) * (boden ? 1 : 0.1) * H; 
+      this.wanne(); this.wasser(H);
+      // Luftwiderstand, Drehdämpfung, in der Luft leichte Lagekontrolle
+      this.F = add(this.F, this.v, -0.006 * v - 0.012); const d = boden ? 0.9 : 0.35; this.T = add(this.T, this.om, -d);
+      if (!boden) { this.T = add(this.T, re, -(gas - br - rueck) * 0.9); this.T = add(this.T, u, -this.lenk * 0.8); if (u[1] < 0.45) this.T = add(this.T, f, this.lenk * 7); this.luftZ += H; } else this.luftZ = 0;
+      this.v = add(this.v, this.F, H); const L = [dot(this.T, re) / this.I[0], dot(this.T, u) / this.I[1], dot(this.T, f) / this.I[2]]; this.om = add(add(add(this.om, re, L[0] * H), u, L[1] * H), f, L[2] * H); const w = len(this.om); if (w > 7) this.om = this.om.map(q => q * 7 / w);
+      this.p = add(this.p, this.v, H); this.f = norm(add(this.f, cross(this.om, this.f), H)); this.u = add(this.u, cross(this.om, this.u), H); this.u = norm(add(this.u, this.f, -dot(this.u, this.f))); this.anBoden = boden;
+    }
+    if (K) for (const q of [-1, 1]) { let n = 0, m = 0; for (const r of this.r) if (r.q === q && !r.leit && (r.boden || !this.anBoden)) { n++; m += r.vdreh; } const i = q > 0 ? 1 : 0; if (n) this.kv = m / n; this.kd[i] += (n ? m / n : 0) * DT / s.rad; for (const r of this.r) if (r.q === q) r.dreh = this.kd[i]; }
+    this.weg += Math.abs(this.vf) * DT; this.energie(arbeit, br, vf); this.regeln();
+  }
+  get I() { const s = this.s; return this._I ||= [(s.l * 2.5) ** 2 / 12 + 0.25, (s.l * 2.6) ** 2 / 12 + 0.35, 0.62 + s.b * 0.35]; }
+  feder(r, re) {
+    const s = this.s, b = this.b, u = this.u, f = this.f, R = r.rad || s.rad, a = add(this.welt([r.lok[0], 0.12 + r.lok[1], r.lok[2]]), [0, 0, 0]), P = add(this.p, a); r.arm = a;
+    // Rad als Kreis über das Gelände gelegt: fünf Tastpunkte ergeben die Höhe der Radnabe
+    const fh = Math.hypot(f[0], f[2]) || 1, fx = f[0] / fh, fz = f[2] / fh; let L = r.len, hub, best = 0;
+    for (let k = 0; k < 2; k++) { const x = P[0] - u[0] * L, y = P[1] - u[1] * L, z = P[2] - u[2] * L; hub = -1e9; for (let i = -2; i <= 2; i++) { const d = i * 0.4 * R, g = b.flaeche(x + fx * d, z + fz * d, y + R * 0.45) + Math.sqrt(R * R - d * d); if (g > hub) { hub = g; best = d; } } const e = (y - hub) / Math.max(0.35, u[1]); L += e; L = clamp(L, -0.25, s.hub + 0.02); }
+    if (u[1] < 0.2) { r.boden = false; r.N = 0; r.len = s.hub; r.c = 0; return; }
+    const c = s.hub - L, dc = (c - r.c) / H; r.c = c; r.len = L; r.boden = c > 0.0 && L < s.hub; const x = P[0] - u[0] * L, z = P[2] - u[2] * L; r.pos = [x, P[1] - u[1] * L, z];
+    if (!r.boden) { r.N = 0; return; }
+    const e = 0.3, y = r.pos[1] + R * 0.45, n = norm([b.flaeche(x - e, z, y) - b.flaeche(x + e, z, y), 2 * e, b.flaeche(x, z - e, y) - b.flaeche(x, z + e, y)]); r.n = n[1] > 0.4 ? n : norm([n[0], n[1] + 0.6, n[2]]);
+    const nr = this.nr, k = G / (nr * s.hub * 0.42) * (r.leit ? 2.5 : 1), da = 1.05 * 2 * Math.sqrt(k / nr) * 0.62; let N = k * c + da * clamp(dc, -4, 4); if (c > s.hub * 0.92) N += (c - s.hub * 0.92) * 260 / nr * 4 + Math.max(0, dc) * 3 / nr; r.N = clamp(N, 0, 9 * G / nr); if (dc > 2.6 && c > s.hub * 0.6) this.stoss = Math.max(this.stoss || 0, dc);
+    this.kraft([r.n[0] * r.N, r.n[1] * r.N, r.n[2] * r.N], add(a, u, -L));
+  }
+  reifen(r, zug, br, hand, lw, nr, roll) {
+    const s = this.s; if (!r.boden) { r.vdreh += ((zug ? Math.sign(zug) * 14 : 0) - r.vdreh) * 0.02; r.dreh += r.vdreh * H / s.rad; r.slip = 0; return; }
+    const w = lw * (r.vorn > 0 ? 1 : r.vorn < 0 ? -s.hinten : 0), re = this.re(), f = this.f, cw = Math.cos(w), sw = Math.sin(w); let d = [f[0] * cw + re[0] * sw, f[1] * cw + re[1] * sw, f[2] * cw + re[2] * sw]; d = norm(add(d, r.n, -dot(d, r.n))); const q = cross(d, r.n);
+    const arm = add(r.arm, this.u, -(r.len + s.rad * 0.9)), vc = add(this.v, cross(this.om, arm)), vl = dot(vc, d), vq0 = dot(vc, q); let vq = vq0, vls = vl;
+    // Kette: beide Seiten laufen so unterschiedlich schnell, dass sich der Wagen mit der gewünschten Rate dreht
+    const K = s.kette; if (K && this.dreht) { const w0 = cross([this.u[0] * this.dreht, this.u[1] * this.dreht, this.u[2] * this.dreht], arm); vls -= dot(w0, d); vq -= dot(w0, q); }
+    const bo = this.b.boden(r.pos[0], r.pos[2]); r.lage = bo.lage; const stein = r.pos[1] - (r.rad || s.rad) - this.b.hoehe(r.pos[0], r.pos[2]) > 0.12; let mu = (stein ? 1.02 : bo.grip * (bo.lage === 5 ? s.eis : bo.lage === 4 ? 1 + (s.eis - 1) * 0.22 : 1)) * s.griff; if (K && !stein && [1, 2, 4, 6].includes(bo.lage)) mu *= K.weich; if (this.tief > 0.05 && !stein) mu *= 0.86; const lim = mu * r.N;
+    let fl = zug; const halt = Math.abs(vls) < 1.2 && roll ? 1 : 0, bk = hand ? (s.kette ? 5 : r.vorn < 0 ? 9 : 1) : br * 8 + (roll ? (halt ? 7 : 0.45 + 0.75 * clamp((vl - 2) / 2, 0, 1)) : 0); if (bk) fl += clamp(-vls / H * 0.42 / nr, -bk / nr, bk / nr); fl -= vl * 0.05 * (bo.lage === 4 ? 2.2 : bo.lage === 6 ? 2 : 1) / nr;
+    if (K && this.dreht) { const st = clamp((dot(cross([this.u[0] * this.dreht, this.u[1] * this.dreht, this.u[2] * this.dreht], arm), d) - dot(cross(this.om, arm), d)) / H * 0.3 / nr, -6 / nr, 6 / nr); fl += st; this.lenkA = (this.lenkA || 0) + Math.abs(st * vl) * H * 0.25; }
+    let fq = clamp(-vq / H * 0.36 / nr, -lim * 1.3, lim * 1.3); const g = Math.hypot(fl, fq); r.slip = 0; if (g > lim) { const k = lim * 0.94 / g; r.slip = clamp((Math.abs(fl) - lim) / (lim + 0.4), 0, 1.5); if (Math.abs(zug) > lim && !K) { fl = Math.sign(zug) * Math.min(Math.abs(fl), lim * 0.9); fq = clamp(fq, -lim * 0.42, lim * 0.42); } else { fl *= k; fq *= k; } this.rutsch = Math.max(this.rutsch, Math.abs(vq)); } if (bk && !hand && !zug && Math.abs(vl) > 0.8 && fl * vl < 0) this.reg += Math.min(Math.abs(fl), 5 / nr) * Math.abs(vl) * H;
+    this.schlupf = Math.max(this.schlupf, r.slip); r.vdreh = vl + Math.sign(zug || (K ? fl : 1)) * r.slip * 5; r.dreh += r.vdreh * H / s.rad; r.w = w; this.kraft([d[0] * fl + q[0] * fq, d[1] * fl + q[1] * fq, d[2] * fl + q[2] * fq], arm);
+  }
+  // Karosserie gegen Gelände, Felsen und Bäume
+  wanne() {
+    const s = this.s, b = this.b, L = s.l + (s.ue || 0.45), B = s.b * 0.82, T = s.hoch - 0.35, t0 = s.tiefer || 0; this.pkt ||= [[-B, -0.02 - t0, L], [B, -0.02 - t0, L], [-B, -0.02 - t0, -L], [B, -0.02 - t0, -L], [0, -0.1 - t0, 0], [-B, -0.05 - t0, 0], [B, -0.05 - t0, 0], [-B, 0.55, L], [B, 0.55, L], [-B, 0.6, -L], [B, 0.6, -L], [-B * 0.8, T, 0.5], [B * 0.8, T, 0.5], [-B * 0.8, T, -0.8], [B * 0.8, T, -0.8]];
+    for (const l of this.pkt) { const a = this.welt(l), x = this.p[0] + a[0], y = this.p[1] + a[1], z = this.p[2] + a[2], h = b.flaeche(x, z, y + 0.75); if (h <= y) continue; const pen = Math.min(0.5, h - y), e = 0.25, Y = y + 0.95; let n = norm([b.flaeche(x - e, z, Y) - b.flaeche(x + e, z, Y), 2 * e, b.flaeche(x, z - e, Y) - b.flaeche(x, z + e, Y)]); const v = add(this.v, cross(this.om, a)), vn = dot(v, n), N = Math.max(0, pen * 95 - vn * 5.5); if (vn < -2.5) this.schlag(-vn); const t = add(v, n, -vn), vt = len(t); this.kraft(add([n[0] * N, n[1] * N, n[2] * N], t, vt > 0.01 ? -Math.min(0.32 * N, vt * 6) / vt : 0), a); }
+    // hohe Felsen: Karosserie und Räder als Kugeln gegen die Flanke
+    const kug = this.kug ||= [[0, 0.35, L - 0.55, 0.85], [0, 0.4, 0, 0.85], [0, 0.35, -L + 0.55, 0.85], ...this.r.filter(r => !r.leit).map(r => [r.lok[0], -0.15, r.lok[2], s.rad * 0.9])];
+    for (const k of kug) { const a = this.welt(k), x = this.p[0] + a[0], y = this.p[1] + a[1], z = this.p[2] + a[2], R = k[3] * (k[0] ? 1 : s.b); for (const q of b.steineBei(x, z)) { if (q.H * 0.86 < 0.55 || y > q.y + q.H || y < q.y - 1) continue; const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz) || 0.01; if (d > q.R + R) continue; const ix = dx / d, iz = dz / d; let hit = 0; for (let t = 1; t >= 0.2; t -= 0.4) if (b.steinHoehe(q, x - ix * R * t, z - iz * R * t) > y + (k[0] ? 0.12 : -0.05)) hit = R * (1 - t) + 0.12; if (!hit) continue; this.stossen(a, [ix, 0.12, iz], hit); } }
+    b.leben?.halt(this, (arm, n, t) => this.stossen(arm, n, t, 34));
+    if (this.nahT !== (this.nahT = Math.floor(this.p[0] / 4) * 999 + Math.floor(this.p[2] / 4))) b.baeumeBei(this.p[0], this.p[2], this.nah);
+    for (const t of this.nah) for (let i = 0; i < 3; i++) { const a = this.welt([0, 0.4, (i - 1) * (L - 0.6)]), dx = this.p[0] + a[0] - t.x, dz = this.p[2] + a[2] - t.z, d = Math.hypot(dx, dz) || 0.01, R = s.b * 0.98 + t.r; if (d > R || this.p[1] + a[1] > t.y + t.h) continue; this.stossen(a, [dx / d, 0, dz / d], R - d); }
+  }
+  stossen(a, n, pen, hart = 16) { const v = add(this.v, cross(this.om, a)), vn = dot(v, n), N = Math.max(0, Math.min(pen, 0.4) * 130 - vn * hart); if (vn < -1.2) this.schlag(-vn * 1.4); this.kraft([n[0] * N, n[1] * N, n[2] * N], a); }
+  schlag(v) { if (this.zeit - (this.lz || -9) < 0.25 && v < (this.lv || 0) * 1.5) return; this.lz = this.zeit; this.lv = v; this.ev.push({ k: 'schlag', v }); }
+  wasser(h) {
+    const w = this.b.tiefe(this.p[0], this.p[2]); this.tief = 0; if (!w || w.d <= 0.02) return; const unter = w.y - (this.p[1] - this.s.rad - this.s.hub * 0.55); if (unter <= 0) return; this.tief = unter; const K = this.s.kette, e = clamp(unter / 1.2, 0, 1) * (K ? 0.55 : 1), auf = clamp((unter - (K ? 1.05 : 0.75)) * 0.8, 0, 0.8) * G; // Ketten halten den Wagen am Grund this.F = add(this.F, this.v, -e * (0.7 + 0.22 * this.tempo)); this.F[1] += auf; const st = unter > 0.7 ? 1.7 : 0.25; if (w.fx === undefined) this.F[0] += w.b.dir * st * e; else { this.F[0] += w.fx * st * e; this.F[2] += w.fz * st * e; } this.T = add(this.T, this.om, -e * 1.5);
+  }
+  energie(arbeit, br, vf) {
+    const s = this.s, nutz = s.akku * 3600; // J je kg
+    let e = arbeit / 0.86 + (this.gestartet ? 0.55 * DT : 0); 
+    // Rekuperation: was die Motoren an den Rädern wirklich abbremsen (höchstens 5 m/s² und Motorleistung), zu 70 % zurück in den Akku
+    const rueckE = Math.min(this.reg, s.kw * DT) * 0.7; e -= rueckE; this.rekW = (this.rekW || 0) + (rueckE / DT - (this.rekW || 0)) * 0.08; if (this.akku < 1) this.geborgen += rueckE / nutz;
+    this.kwL = arbeit / DT; if (this.o.kind) return;
+    if (s.pv) { const S = this.b.sun, c = Math.max(0, dot(this.u, S)), d = this.b.sonneBei(this.p[0], this.p[2]); this.sonne += (d - this.sonne) * 0.03; this.pvW = s.pv * (0.14 + 0.86 * d * Math.min(1, 0.3 + c)); e -= this.pvW * DT; }
+    if (this.lader) e -= nutz * 0.11 * DT; this.akku = clamp(this.akku - e / nutz, 0, 1);
+  }
+  regeln() {
+    const b = this.b; if (this.fertig) return; if (b.leben && this.gestartet && !(this.takt = (this.takt || 0) + 1 & 3)) { const t = b.leben.treffer(this); if (t?.w) { this.fertig = 'nein'; this.nein = t; this.ev.push({ k: 'nein', t }); return; } this.ruhe -= DT * 4; if (t) this.gebuehr(t); } const h = this.hm; if (h > this.hoch + 0.02) { this.hoch = h; this.hochZeit = this.zeit; }
+    this.lader = null; for (const l of b.lader) if (Math.hypot(l.x - this.p[0], l.z - this.p[2]) < 5.5 && this.tempo < 2.5) this.lader = l;
+    if (!this.o.frei && Math.hypot(this.p[0] - b.gipfel.x, this.p[2] - b.gipfel.z) < 10 && this.p[1] > b.gipfel.y - 3) { this.fertig = 'gipfel'; this.hoch = Math.max(h, this.hoch); this.hochZeit = this.zeit; this.ev.push({ k: 'gipfel' }); return; }
+    // Wassereinbruch
+    if (this.tief > this.s.watt + 0.35) { this.flut += DT; if (this.flut > 1.1) { this.ev.push({ k: 'abgesoffen' }); return this.zurueck(true); } } else this.flut = Math.max(0, this.flut - DT);
+    this.kopf = this.u[1] < 0.35 && this.tempo < 1.5 ? this.kopf + DT : 0; if (this.kopf > 2.5) { this.ev.push({ k: 'umgekippt' }); return this.zurueck(true); }
+    if (b.draussen(this.p[0], this.p[2]) || this.p[1] < b.hoehe(this.p[0], this.p[2]) - 4) { this.ev.push({ k: 'rand' }); return this.zurueck(true); }
+    // Leer: beim PV-Prototyp lädt die Sonne nach, sonst ist Schluss
+    if (this.akku <= 0 && this.tempo < 0.5 && !this.lader) { this.leer += DT; if (this.leer > (this.s.pv ? 1e9 : 2)) { if (!this.o.frei) this.fertig = 'leer'; this.leer = 0; this.ev.push({ k: 'leer' }); } } else this.leer = 0;
+    if (this.anBoden >= 3 && this.u[1] > 0.86 && this.tief < 0.1 && this.tempo < 14 && this.zeit > (this.naechst || 0)) { this.naechst = this.zeit + 0.7; if (!b.brueckeBei(this.p[0], this.p[2], 1)) { const l = this.sicher; if (!l.length || Math.hypot(l[l.length - 1][0] - this.p[0], l[l.length - 1][1] - this.p[2]) > 3) { l.push([this.p[0], this.p[2], Math.atan2(this.f[0], this.f[2]), this.zeit]); if (l.length > 40) l.shift(); } } }
+  }
+  // Hütte, Zaun, Mast und Co. berührt: einmal je Rempler zahlen, erst nach drei Sekunden Abstand wieder
+  gebuehr(t) { const neu = this.ruhe <= 0 || t.art !== this.zuletzt && this.ruhe < 2; this.ruhe = 3; if (!neu) return; this.zuletzt = t.art; const s = BUSSE[t.art], uhr = !this.o.kind && !this.o.frei; if (uhr) { this.zeit += s; this.strafe += s; this.busse += s * EURO; } this.ev.push({ k: 'busse', art: t.art, n: t.n, s, euro: s * EURO, uhr }); }
+  // Auf die letzte sichere Stelle zurück; mehrfach drücken geht weiter zurück
+  zurueck(auto) { if (this.fertig) return; const l = this.sicher; while (l.length > 1 && (this.zeit - l[l.length - 1][3] < 1.6 || Math.hypot(l[l.length - 1][0] - this.p[0], l[l.length - 1][1] - this.p[2]) < 4)) l.pop(); const q = l.length > 1 ? l.pop() : l[0] || [this.b.start.x, this.b.start.z, this.b.start.dir || 0]; this.setze(q[0], q[1], q[2]); if (!this.o.kind && !this.o.frei) { this.zeit += 5; this.strafe += 5; } this.ruecks++; this.ev.push({ k: 'zurueck', auto }); }
+}
+
+// Fahrer: folgt einer Spur aus der Wegsuche. Für Tests, Vorführung und die Hilfe im Kindermodus
+export class Lotse {
+  constructor(auto, tempo = 1) { this.a = auto; this.t = tempo; this.W = auto.b.weg; this.i = 0; this.fest = 0; this.zur = 0; this.vers = 0; }
+  neuerWeg() { if (this.a.b.region) { const w = this.route?.(); if (w) { this.W = w; this.i = 0; } return !!w; } const w = this.a.b.suche(this.a.p[0], this.a.p[2]); if (w) { this.W = w; this.i = 0; } return !!w; }
+  eingabe() {
+    const a = this.a, W = this.W; if (a.fertig || !W?.length) return { gas: 0, bremse: 1, lenk: 0 }; let b = 1e9, j = this.i; for (let k = Math.max(0, this.i - 4); k < Math.min(W.length, this.i + 14); k++) { const d = Math.hypot(W[k][0] - a.p[0], W[k][1] - a.p[2]); if (d < b) { b = d; j = k; } } this.i = j; this.ab = b;
+    const v = a.tempo, voraus = 3.2 + v * 0.55; let k = j, s = 0; while (k < W.length - 1 && s < voraus) { s += Math.hypot(W[k + 1][0] - W[k][0], W[k + 1][1] - W[k][1]); k++; } const z = W[k], re = a.re(), dx = z[0] - a.p[0], dz = z[1] - a.p[2], l = Math.hypot(dx, dz) || 1, sr = (dx * re[0] + dz * re[2]) / l, vo = (dx * a.f[0] + dz * a.f[2]) / l;
+    let lenk = clamp(Math.atan2(sr, vo) * 1.9, -1, 1); // Tempo nach Kurve und Untergrund
+    let kr = 0, q = k; for (let n = 0; n < 5 && q < W.length - 2; n++, q++) { const a1 = Math.atan2(W[q + 1][0] - W[q][0], W[q + 1][1] - W[q][1]), a0 = Math.atan2(W[q][0] - W[q - 1]?.[0] || 0, W[q][1] - W[q - 1]?.[1] || 0); let d = Math.abs(a1 - a0); if (d > 3.14) d = 6.28 - d; kr += d; } const mu = a.b.boden(a.p[0], a.p[2]).grip; let vz = Math.min(12, 10.5 * this.t / (0.6 + kr * 0.9)) * (mu < 0.4 ? 0.5 : 1); if (a.b.brueckeBei(a.p[0], a.p[2], 9)) vz = Math.min(vz, 6); if (Math.abs(lenk) > 0.7) vz = Math.min(vz, 4.5);
+    // Kettenfahrzeug: liegt der Weg weit seitlich oder hinten, erst auf der Stelle eindrehen
+    if (a.s.kette && this.zur <= 0 && vo < 0.45) { this.dr = (this.dr || 0) + DT; if (this.dr < 5) { this.fest = 0; return { gas: 0, bremse: v > 1 && a.vf > 0 ? 0.6 : 0, lenk: sr < 0 ? -1 : 1 }; } } else this.dr = 0;
+    this.fest = v < 0.7 && this.zur <= 0 ? this.fest + DT : 0; if (this.fest > 1.6) { this.zur = 1.3; this.fest = 0; this.vers++; if (this.vers > 3) { this.vers = 0; a.zurueck(false); } } if (v > 3 && this.zur <= 0) this.vers = Math.max(0, this.vers - DT * 0.3); if (this.zur > 0) { this.zur -= DT; return { gas: 0, bremse: 0.8, lenk: -lenk }; }
+    return { gas: v < vz ? clamp((vz - v) * 0.7, 0.15, 1) : 0, bremse: v > vz + 1 ? clamp((v - vz) * 0.25, 0, 1) : 0, lenk };
+  }
+}

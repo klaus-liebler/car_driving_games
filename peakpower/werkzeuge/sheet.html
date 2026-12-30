@@ -1,0 +1,8 @@
+<body><script type="importmap">{"imports":{"three":"/three/build/three.module.min.js","three/addons/":"/three/examples/jsm/"}}</script><script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setClearColor(0x8fa8c8,1);
+window.shot=async(a,node,S=420,side=0)=>{const g=await new GLTFLoader().loadAsync('/m/'+a+'/'+a+'.gltf');const names=[];g.scene.children.forEach(c=>{const b=new THREE.Box3().setFromObject(c);const s=b.getSize(new THREE.Vector3());names.push(c.name+' '+s.toArray().map(v=>v.toFixed(1)))});
+ const s=new THREE.Scene();let o=node?g.scene.getObjectByName(node):g.scene;s.add(o);if(node)o.position.set(0,0,0);o.traverse(m=>{if(m.isMesh&&m.material.transparent){m.material.transparent=false;m.material.alphaTest=.4;m.material.side=2}});
+ s.add(new THREE.HemisphereLight(0xffffff,0x888888,2.5));const d=new THREE.DirectionalLight(0xffffff,3);d.position.set(1,1.5,1);s.add(d);
+ const b=new THREE.Box3().setFromObject(o),c=b.getCenter(new THREE.Vector3()),R=b.getSize(new THREE.Vector3()).length()/2;const cam=new THREE.PerspectiveCamera(30,1,.01,500);cam.position.copy(c).add(new THREE.Vector3(.5,side?0:.35,1).normalize().multiplyScalar(R*3.6));cam.lookAt(c);r.setSize(S,S,false);r.render(s,cam);return [r.domElement.toDataURL('image/jpeg'),names]};
+window.ready=1;</script></body>

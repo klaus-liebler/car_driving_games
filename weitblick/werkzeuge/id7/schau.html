@@ -1,0 +1,9 @@
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><body style="margin:0;background:#fff"><script type="module">
+import * as THREE from 'three';import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+const g=await new FBXLoader().loadAsync('/m.fbx');const N={};let k=0;
+g.traverse(o=>{if(!o.isMesh)return;const f=m=>{const n=m.name.slice(10);N[n]??={c:new THREE.Color().setHSL((k++*0.381)%1,1,[.35,.55,.75][k%3]),n:0};return new THREE.MeshLambertMaterial({color:N[n].c,side:2})};const nn=[].concat(o.material).map(m=>m.name.slice(10));for(const q of (o.geometry.groups.length?o.geometry.groups:[{materialIndex:0,count:o.geometry.attributes.position.count}]))if(N[nn[q.materialIndex]]||f({name:'Material #'+nn[q.materialIndex]})){const z=N[nn[q.materialIndex]];z.n+=q.count/3;(z.o??=new Set).add(o.name.slice(-3))}
+o.material=Array.isArray(o.material)?o.material.map(f):f(o.material)});
+const s=new THREE.Scene();s.add(g,new THREE.HemisphereLight(0xffffff,0x888888,3));const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1500,1100);r.setClearColor(0xffffff);r.setScissorTest(true);document.body.append(r.domElement);
+const V=[[-4500,900,3000],[4500,1200,3000],[-6000,200,0],[6000,200,0]];V.forEach((v,i)=>{const c=new THREE.PerspectiveCamera(32,1500/1100,10,20000);c.position.set(...v);c.lookAt(0,-50,0);const x=i%2*750,y=(1-(i>>1))*550;r.setViewport(x,y,750,550);r.setScissor(x,y,750,550);r.render(s,c)});
+const l=document.createElement('div');l.style='position:absolute;top:0;left:0;right:0;font:13px sans-serif;columns:6';l.innerHTML=Object.entries(N).map(([n,z])=>`<div><b style="background:#${z.c.getHexString()};padding:0 14px"></b> ${n}: ${z.n|0} (${[...z.o||[]]})</div>`).join('');document.body.append(l);window.fertig=1;
+</script>

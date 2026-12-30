@@ -1,0 +1,5 @@
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><body style="margin:0"><script type="module">
+import * as THREE from 'three';import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';window.T=THREE;
+const g=await new FBXLoader().loadAsync('/m.fbx');g.updateMatrixWorld(true);window.g=g;
+const L=[];g.traverse(o=>{if(o.isMesh){const b=new THREE.Box3().setFromObject(o);const ms=[].concat(o.material);L.push([o.name,o.geometry.attributes.position.count/3|0,!!o.geometry.attributes.uv,b.min.toArray().map(v=>+v.toFixed(1)),b.max.toArray().map(v=>+v.toFixed(1)),ms.map(m=>m.name+' #'+m.color.getHexString()+(m.map?' map:'+(m.map.name||'?'):'')+(m.transparent?' a'+m.opacity:''))])}});window.L=L;window.fertig=1;
+</script>

@@ -1,0 +1,1 @@
+import {open} from './lib.mjs';import fs from 'fs';const x=await open('/root/test/fern.html','/root/spiel');await x.p.goto('http://localhost:'+x.port+'/');await x.p.waitForFunction('window.ready');const o=await x.p.evaluate(()=>back());console.log('Dreiecke',o[1]);fs.writeFileSync('/root/ph/tf.png',Buffer.from(o[0].split(',')[1],'base64'));await x.close();

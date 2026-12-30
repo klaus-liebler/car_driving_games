@@ -1,0 +1,1 @@
+import {open} from '../../werkzeuge/lib.mjs';const x=await open('/root/id7/dump.html','/root/id7');await x.p.goto('http://localhost:'+x.port+'/');await x.p.waitForFunction('window.fertig',null,{timeout:120000});for(const l of await x.p.evaluate('L'))console.log(JSON.stringify(l));await x.close();process.exit()

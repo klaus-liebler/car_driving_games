@@ -1,0 +1,2 @@
+import {Region} from '../js/region.js';import fs from 'fs';const F=JSON.parse(fs.readFileSync(new URL('../assets/felsen.json',import.meta.url)));const b=await Region.lade(JSON.parse(fs.readFileSync(new URL('../assets/region.json',import.meta.url))),F);
+for(let z=1238;z>=1220;z-=2)console.log(z,[-646,-644,-642,-640,-638,-636,-634].map(x=>b.flaeche(x,z).toFixed(1)+'/'+(b.tiefe(x,z)?.d?.toFixed(1)??'-')+'/'+b.boden(x,z).lage).join('  '));

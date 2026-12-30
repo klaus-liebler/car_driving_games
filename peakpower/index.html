@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Peak Power</title>
+<meta name="claude:search" content="Peak Power ist ein 3D-Bergfahrspiel im Browser. Mit Elektro-Offroad-Prototypen geht es steile, weglose Berge hinauf: durch Tannenwald, Geröll, Furten und über Gletscher, tiefe Schluchten nur über Brücken. Es zählt, wie hoch und wie schnell man kommt. Dazu eine offene Bergregion zum freien Erkunden mit fünf Gipfeln, See, Gletscher und Karte. Mit Berghütten, Weidezäunen, Tieren, Wanderern, Windrädern, Solarfeldern und Skiliften, denen man fernbleiben muss. Realistische Berglandschaft, fünf Fahrzeuge, darunter ein Solarfahrzeug und ein Kettenfahrzeug, Zufallsberge, Kindermodus. Hillclimb, Offroad-Simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body data-modus="laden">
+<canvas id="bild"></canvas>
+<div id="laden"><h1>Peak Power</h1><p id="ladeT" role="status">Berge, Bäume und Felsen werden geladen …</p><div class="lb"><i id="balken"></i></div></div>
+
+<main id="menue" hidden>
+  <header><h1>Peak Power</h1><p>So hoch wie möglich, so schnell wie möglich. Nur mit Strom.</p></header>
+  <section id="mBerg" aria-label="Berg wählen">
+    <nav id="berge"></nav>
+    <div class="tafel"><h2 id="bName"></h2><p id="bInfo"></p><div id="bDaten"></div><p id="bBest"></p><button id="bNeu" hidden>Von vorn beginnen</button></div>
+  </section>
+  <section id="mAuto" aria-label="Fahrzeug wählen"><div id="autos"></div><div class="tafel"><p id="aInfo"></p><div id="aWerte"></div></div></section>
+  <footer><button id="start">Losfahren</button><button id="mMehr" aria-expanded="false" aria-controls="mOpt">Menü</button><div class="klein" id="mOpt" hidden><button id="kind" aria-pressed="false">Kindermodus</button><button id="hq">Grafik</button><button id="tonK" aria-pressed="true">Ton</button><button id="voll" aria-pressed="false">Vollbild</button><button id="eigenK">Eigenes Modell</button><button id="quellen">Quellen</button></div></footer>
+</main>
+
+<div id="hud" hidden>
+  <div id="zonen" aria-hidden="true"><div id="zGas"><div class="kn"><svg viewBox="0 0 24 24"><path d="M12 6l7 9H5z"/></svg><b></b><svg viewBox="0 0 24 24"><path d="M12 18l7-9H5z"/></svg><span id="zText">Gas</span></div></div><div id="zLenk"><div class="kn"><svg viewBox="0 0 24 24"><path d="M15 5v14L6 12z"/></svg><b></b><svg viewBox="0 0 24 24"><path d="M9 5v14l9-7z"/></svg><span>Lenken</span></div></div></div>
+  <div id="oben"><div id="hoehe"><b id="hm">0</b><span>Höhenmeter</span></div><div id="uhr"><b id="zeit">0:00,0</b><span id="diff"></span></div>
+    <button id="navi" title="Taste N"><svg id="naviPfeil" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 42 43 24 34 6 43z"/></svg><span><b id="naviGross"></b><span id="naviZiel"></span><span id="naviAkku"></span></span></button></div>
+  <button id="bMenue" title="Esc" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v3H3zM3 10.5h18v3H3zM3 16h18v3H3z"/></svg>Menü</button>
+  <div id="bandBox" aria-hidden="true"><span id="ziel"></span><div id="band"></div></div>
+  <button id="miniK" aria-label="Karte öffnen" title="Taste M"><canvas id="mini"></canvas><span>Karte</span></button>
+  <div id="werte"><div id="tempo"><b id="kmh">0</b><span>km/h</span></div><div id="grund">Wiese</div><div id="akku"><span id="akkuT">Akku</span><i><i id="akkuB"></i></i><i id="fluss" title="Links Rekuperation, rechts Verbrauch"><i id="flussB"></i></i></div><div id="pv" hidden><span id="pvT">Sonne</span><i><i id="pvB"></i></i></div></div>
+  <div id="schilder" aria-hidden="true"></div>
+  <div id="meldung" role="status"></div>
+</div>
+
+<div id="pause" role="dialog" aria-label="Menü" hidden><h2>Menü</h2><button id="pWeiter" class="gelb">Weiterfahren</button>
+  <div class="opt"><button id="pReset" title="Taste R">Zurücksetzen</button><button id="pDrohne" title="Taste F">Drohne</button><button id="pKam" title="Taste C"></button><button id="pNavi" title="Taste N"></button><button id="pKarte" title="Taste M" hidden>Karte</button><button id="pGrafik">Grafik</button><button id="pTon">Ton</button><button id="pVoll" title="Taste V">Vollbild</button><button id="pHilfe" aria-expanded="false" aria-controls="hilfe">Bedienung</button></div>
+  <div id="hilfe" hidden><dl class="nurTouch"><dt>Rechter Daumen</dt><dd>Lenken, stufenlos nach links und rechts</dd><dt>Linker Daumen</dt><dd>Hoch gibt Gas, runter bremst bis zum Stand, nochmal runter fährt rückwärts</dd><dt>Überall greifen</dt><dd>Der Knüppel entsteht da, wo dein Daumen aufsetzt</dd><dt>Oben wischen</dt><dd>Umsehen</dd></dl><p class="regel">Abstand halten: Wer Tieren oder Wanderern zu nahe kommt, hört ein NEIN! und die Fahrt ist vorbei. Wer Hütten, Zäune, Gatter, Masten, Windräder oder Solarfelder rammt, zahlt Strafe in Sekunden.</p><dl class="nurTasten"><dt>Pfeile, WASD</dt><dd>Fahren, Bremse ist auch Rückwärtsgang</dd><dt>Leertaste</dt><dd>Handbremse</dd><dt>N</dt><dd>Navi: Ziel, Ladestation oder aus</dd><dt>M</dt><dd>Karte der Bergregion</dd><dt>F</dt><dd>Drohne: Route weit voraus, Brücken und Ladestationen, kostet etwas Akku</dd><dt>R</dt><dd>Zurücksetzen, bei Fahrten auf Zeit 5 s Strafe</dd><dt>V</dt><dd>Vollbild</dd><dt>C, Maus ziehen</dt><dd>Ansicht wechseln, umsehen</dd></dl></div>
+  <div class="opt"><button id="pNeu">Neu starten</button><button id="pEnde">Fahrt werten</button></div></div>
+<div id="ende" class="karte" role="dialog" aria-label="Ergebnis" hidden><h2 id="eTitel"></h2><div id="eWert"></div><p id="eText"></p><p id="eNeu"></p><div class="reihe"><button id="eNoch" class="gelb">Noch einmal</button><button id="eMenue">Berg und Fahrzeug wählen</button></div></div>
+<div id="nein" role="alertdialog" aria-labelledby="nGross" aria-describedby="nText" hidden><h2 id="nGross">NEIN!</h2><p id="nText"></p><p id="nZusatz"></p><div class="reihe"><button id="nNoch" class="gelb">Noch einmal</button><button id="nMenue">Startbildschirm</button></div></div>
+<div id="fund" class="karte" role="dialog" aria-label="Fahrzeug gefunden" hidden><h2 id="fName"></h2><p id="fText"></p><div class="reihe"><button id="fJa" class="gelb">Einsteigen</button><button id="fNein"></button></div></div>
+<div id="karte" role="dialog" aria-label="Karte der Bergregion" hidden><div id="kBox"><canvas id="kBild"></canvas><div id="kOrte"></div></div><div id="kUnten"><h2>Silberkamm</h2><p id="kText" role="status"></p><ul id="kLeg"><li class="gipfel">Gipfel</li><li class="aus">Aussicht</li><li class="lade">Laden</li><li class="fund">Fahrzeug</li><li class="da">Entdeckt</li></ul><button id="kZu" class="gelb">Weiterfahren</button></div></div>
+<div id="oBox" class="karte" role="dialog" aria-label="Eigenes Modell" hidden><h2>Eigenes Modell</h2><p id="oText" role="status"></p><p>Die Datei bleibt auf deinem Gerät und wird nirgends hochgeladen.</p><p id="oQuelle"></p><input id="oDatei" type="file" hidden><div class="reihe"><button id="oWahl" class="gelb">Datei öffnen</button><button id="oWeg" hidden>Entfernen</button><button id="oZu">Schließen</button></div></div>
+<div id="qBox" class="karte" role="dialog" aria-label="Quellen" hidden><h2>Quellen und Lizenzen</h2><ul id="qListe"></ul><p>Berge, Fahrzeuge und Klänge sind eigene Entwürfe für dieses Spiel.</p><button id="qZu" class="gelb">Schließen</button></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

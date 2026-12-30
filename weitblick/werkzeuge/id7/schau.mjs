@@ -1,0 +1,1 @@
+import {open} from '../../werkzeuge/lib.mjs';const x=await open('/root/id7/'+process.argv[2],'/root/id7');await x.p.setViewportSize({width:1500,height:1100});await x.p.goto('http://localhost:'+x.port+'/');await x.p.waitForFunction('window.fertig',null,{timeout:120000});await x.p.screenshot({path:process.argv[3]});await x.close();process.exit()

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Peak Power</title>
+<meta name="claude:search" content="Peak Power ist ein 3D-Bergfahrspiel im Browser. Mit Elektro-Offroad-Prototypen geht es steile, weglose Berge hinauf: durch Tannenwald, Geröll, Furten und über Gletscher, tiefe Schluchten nur über Brücken. Es zählt, wie hoch und wie schnell man kommt. Realistische Berglandschaft, vier Fahrzeuge, ein Solarfahrzeug, Zufallsberge, Kindermodus. Hillclimb, Offroad-Simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.min.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body data-modus="laden">
+<canvas id="bild"></canvas>
+<div id="laden"><h1>Peak Power</h1><p id="ladeT" role="status">Berge, Bäume und Felsen werden geladen …</p><div class="lb"><i id="balken"></i></div></div>
+
+<main id="menue" hidden>
+  <header><h1>Peak Power</h1><p>So hoch wie möglich, so schnell wie möglich. Nur mit Strom.</p></header>
+  <section id="mBerg" aria-label="Berg wählen">
+    <nav id="berge"></nav>
+    <div class="tafel"><h2 id="bName"></h2><p id="bInfo"></p><div id="bDaten"></div><p id="bBest"></p></div>
+  </section>
+  <section id="mAuto" aria-label="Fahrzeug wählen"><div id="autos"></div><div class="tafel"><p id="aInfo"></p><div id="aWerte"></div></div></section>
+  <footer><button id="start">Losfahren</button><div class="klein"><button id="kind" aria-pressed="false">Kindermodus</button><button id="hq" aria-pressed="true">Hohe Grafik</button><button id="tonK" aria-pressed="true">Ton</button><button id="quellen">Quellen</button></div></footer>
+</main>
+
+<div id="hud" hidden>
+  <div id="oben"><div id="hoehe"><b id="hm">0</b><span>Höhenmeter</span></div><div id="uhr"><b id="zeit">0:00,0</b><span id="diff"></span></div></div>
+  <div id="knoepfe"><button id="bDrohne" title="Taste F">Drohne</button><button id="bReset" title="Taste R">Zurücksetzen</button><button id="bKam" title="Taste C">Ansicht</button><button id="bPause" title="Esc">Pause</button></div>
+  <div id="bandBox" aria-hidden="true"><span id="ziel"></span><div id="band"></div></div>
+  <div id="werte"><div id="tempo"><b id="kmh">0</b><span>km/h</span></div><div id="grund">Wiese</div><div id="akku"><span id="akkuT">Akku</span><i><i id="akkuB"></i></i></div><div id="pv" hidden><span id="pvT">Sonne</span><i><i id="pvB"></i></i></div></div>
+  <div id="schilder" aria-hidden="true"></div>
+  <div id="meldung" role="status"></div>
+  <div id="pads"><button data-p="li" aria-label="Links"><svg viewBox="0 0 24 24"><path d="M17 3v18L5 12z"/></svg></button><button data-p="re" aria-label="Rechts"><svg viewBox="0 0 24 24"><path d="M7 3v18l12-9z"/></svg></button><button data-p="br">Bremse</button><button data-p="gas">Gas</button></div>
+</div>
+
+<div id="pause" class="karte" role="dialog" aria-label="Pause" hidden><h2>Pause</h2>
+  <dl><dt>Pfeile, WASD</dt><dd>Fahren, Bremse ist auch Rückwärtsgang</dd><dt>Leertaste</dt><dd>Handbremse</dd><dt>F</dt><dd>Drohne: zeigt Brücken und Ladestationen, kostet etwas Akku</dd><dt>R</dt><dd>Zurücksetzen, 5 s Strafe</dd><dt>C, Maus ziehen</dt><dd>Ansicht wechseln, umsehen</dd></dl>
+  <div class="reihe"><button id="pWeiter" class="gelb">Weiter</button><button id="pNeu">Neu starten</button><button id="pEnde">Fahrt werten</button></div></div>
+<div id="ende" class="karte" role="dialog" aria-label="Ergebnis" hidden><h2 id="eTitel"></h2><div id="eWert"></div><p id="eText"></p><p id="eNeu"></p><div class="reihe"><button id="eNoch" class="gelb">Noch einmal</button><button id="eMenue">Berg und Fahrzeug wählen</button></div></div>
+<div id="qBox" class="karte" role="dialog" aria-label="Quellen" hidden><h2>Quellen und Lizenzen</h2><ul id="qListe"></ul><p>Berge, Fahrzeuge und Klänge sind eigene Entwürfe für dieses Spiel.</p><button id="qZu" class="gelb">Schließen</button></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+:root{--gelb:#ffc400;--ink:#14181a;--weg:#fff;--rot:#d8261c;--tafel:rgba(16,22,24,.78);--kopf:"Barlow Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#8fb0cc;color:#fff;font:500 16px/1.45 Barlow,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#bild{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2{font-family:var(--kopf);font-weight:700;line-height:1;margin:0}p{margin:0}
+button{font:600 16px/1.1 var(--kopf);font-size:18px;color:inherit;background:var(--tafel);border:0;min-height:44px;padding:0 16px;cursor:pointer;border-radius:3px}
+button:hover{background:rgba(40,50,54,.9)}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#laden{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;background:linear-gradient(#7fa9cf,#d5e2ea 70%,#eef2f3);color:var(--ink)}
+#laden h1{font-size:clamp(52px,9vw,96px)}.lb{width:min(320px,70vw);height:8px;background:#0002}.lb i{display:block;height:100%;background:var(--rot);transform:scaleX(0);transform-origin:left;transition:transform .2s}
+#menue{position:fixed;inset:0;display:grid;grid-template:auto 1fr auto/minmax(290px,400px) 1fr;grid-template-areas:"k ." "b ." "f a";gap:18px 32px;padding:clamp(18px,3.4vw,44px);pointer-events:none;overflow:auto;touch-action:pan-y}
+#menue>*{pointer-events:auto}#menue header{grid-area:k;text-shadow:0 1px 14px #0a1c2c88}#menue header h1{font-size:clamp(50px,6.4vw,88px);letter-spacing:-.01em}#menue header p{font-size:18px;max-width:26em}
+#mBerg{grid-area:b;align-self:start;display:grid;gap:14px}
+#berge{display:grid;gap:6px;justify-items:start}
+#berge button{color:var(--ink);background:var(--gelb);font-size:21px;font-weight:700;text-align:left;padding:0 44px 0 16px;min-width:250px;clip-path:polygon(0 0,calc(100% - 20px) 0,100% 50%,calc(100% - 20px) 100%,0 100%);border-radius:0;transition:transform .15s}
+#berge button:hover{background:#ffd23d}#berge button[aria-pressed=true]{background:#fff;transform:translateX(14px)}#berge button:focus-visible{outline:none;background:#ffe99a}
+#berge #wuerfeln{background:#ffffffc9;font-size:17px;min-width:190px;font-weight:600}
+.tafel{background:var(--tafel);padding:16px 18px;border-radius:3px}
+#mBerg .tafel{display:grid;gap:10px}#mBerg h2{font-size:30px}#bDaten{display:flex;flex-wrap:wrap;gap:6px 20px}#bDaten b{font:700 24px/1 var(--kopf);display:block}#bDaten span{font-size:14px;color:#cfd8da}#bBest{color:var(--gelb);font-weight:600}
+#menue footer{grid-area:f;align-self:end;display:grid;gap:10px}#start,.gelb{background:var(--gelb);color:var(--ink);font-weight:700}#start{font-size:30px;min-height:64px;width:100%}#start:hover,.gelb:hover{background:#ffd640}
+.klein{display:flex;flex-wrap:wrap;gap:6px}.klein button{flex:1 1 auto;font-size:16px;padding:0 12px}.klein [aria-pressed=true]{background:#fff;color:var(--ink)}
+#mAuto{grid-area:a;align-self:end;justify-self:end;display:grid;gap:8px;width:min(800px,100%)}#autos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#autos button{text-align:left;padding:10px 12px;display:grid;gap:3px;align-content:start}#autos b{font-size:22px}#autos span{font:500 14px/1.2 Barlow,sans-serif;color:#cfd8da}#autos [aria-pressed=true]{background:#fff;color:var(--ink)}#autos [aria-pressed=true] span{color:#3d474a}
+#aWerte{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:10px;font-size:14px}#aWerte i{display:block;height:6px;background:#ffffff30;margin-top:4px}#aWerte i i{margin:0;background:var(--gelb)}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 5px #0009}#hud button{pointer-events:auto;text-shadow:none}
+#oben{position:absolute;left:24px;top:18px;display:grid;gap:4px}#hoehe b{font:700 84px/.82 var(--kopf);font-variant-numeric:tabular-nums}#hoehe span{font-size:16px;margin-left:8px}#uhr b{font:600 34px/1 var(--kopf);font-variant-numeric:tabular-nums}#diff{margin-left:12px;font:700 24px/1 var(--kopf);color:#ffb0a8}#diff[data-gut="1"]{color:#a9f27c}
+#bMenue{position:absolute;right:84px;top:18px;display:flex;align-items:center;gap:8px;padding:0 14px;z-index:1}#bMenue svg{width:20px;height:20px;fill:currentColor}
+#bandBox{position:absolute;right:26px;top:18px;bottom:26px;width:40px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}#ziel{font:700 18px/1 var(--kopf);white-space:nowrap}
+#band{position:relative;flex:1;width:16px;background:linear-gradient(#a5aaa6,#7d7f6e 45%,#4d6a35);border:2px solid #fff}#band i{position:absolute;left:0;right:0;height:3px;transform:translateY(-50%)}#band .schnee{top:0;transform:none;background:#f3f8fc}#band .tief{background:#1677c9;height:7px}#band .furt{background:#79c3ee}#band .lade{background:#8df04c;left:-9px;right:14px;height:9px}#band .rek{background:var(--gelb);left:-16px;right:-2px}
+#bandIch{position:absolute;right:16px;width:0;height:0;border:10px solid transparent;border-left:16px solid var(--rot);transform:translateY(-50%);filter:drop-shadow(0 0 2px #000)}
+#werte{position:absolute;left:24px;bottom:22px;display:grid;grid-template-columns:auto auto;gap:6px 18px;align-items:end}#tempo b{font:700 62px/.85 var(--kopf);font-variant-numeric:tabular-nums}#tempo span{margin-left:6px}
+#grund{font:700 24px/1.1 var(--kopf);align-self:end;padding:3px 10px;background:var(--tafel);text-shadow:none;min-width:104px;text-align:center}#grund[data-w="1"]{background:var(--rot)}
+#akku,#pv{grid-column:1/3;width:270px;max-width:60vw;display:grid;gap:3px;font-size:15px}#akku>i,#pv>i{height:12px;background:#0007;border:2px solid #fff}#akku i i,#pv i i{display:block;height:100%;background:#8df04c}#akku[data-w="1"] i i{background:var(--rot)}#pv i i{background:var(--gelb)}
+#schilder>div{position:absolute;left:0;top:0;font:700 19px/1 var(--kopf);color:var(--ink);background:var(--gelb);padding:7px 12px;text-shadow:none;white-space:nowrap;will-change:transform}#schilder>div::after{content:"";position:absolute;left:50%;top:100%;border:7px solid transparent;border-top-color:var(--gelb);transform:translateX(-50%)}#schilder .gipfel{background:var(--rot);color:#fff}#schilder .gipfel::after{border-top-color:var(--rot)}#schilder .lade{background:#8df04c}#schilder .lade::after{border-top-color:#8df04c}#schilder [data-aus="1"]{opacity:.85}#schilder [data-aus="1"]::after{display:none}
+#meldung{position:absolute;left:50%;bottom:36px;transform:translate(-50%,8px);font:700 27px/1.15 var(--kopf);text-align:center;background:var(--tafel);padding:10px 20px;max-width:min(560px,84vw);opacity:0;transition:.25s;text-shadow:none}#meldung.an{opacity:1;transform:translate(-50%,0)}
+.touch #werte{bottom:122px}
+.karte{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:#12191bf2;padding:26px 28px;display:grid;gap:14px;border-top:10px solid var(--gelb);z-index:5;touch-action:pan-y}.karte h2{font-size:38px}.karte ul{margin:0;padding-left:20px}.karte a{color:var(--gelb)}
+.karte dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}.karte dt{font:700 18px/1.4 var(--kopf);color:var(--gelb)}.karte dd{margin:0}.karte button:not(.gelb){background:#ffffff22}.reihe{display:flex;flex-wrap:wrap;gap:8px}#eWert{font:700 84px/.9 var(--kopf);font-variant-numeric:tabular-nums}#eNeu{color:var(--gelb);font-weight:600}
+@media(max-width:900px){#menue{grid-template:none/minmax(0,1fr);grid-template-areas:"k" "b" "." "a" "f";grid-template-rows:auto auto minmax(180px,1fr) auto auto;gap:12px}#mAuto{width:100%}#berge{display:flex;overflow-x:auto;touch-action:pan-x}#berge button,#berge #wuerfeln{flex:none;min-width:0;font-size:18px;padding-right:34px}#berge button[aria-pressed=true]{transform:none}#mBerg h2{display:none}}
+@media(max-width:600px){#autos{grid-template-columns:repeat(3,minmax(0,1fr))}#aWerte{gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}#hoehe b{font-size:60px}#oben{left:16px}#werte{left:16px}}
+@media(max-height:760px) and (min-width:901px){#menue{gap:10px 24px;padding:16px 28px}#menue header h1{font-size:50px}#berge button{min-height:44px;font-size:18px}#mBerg h2{font-size:24px}.tafel{padding:10px 14px}#start{min-height:52px;font-size:25px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-height:800px) and (min-width:901px){#mBerg h2,#menue header p{display:none}#mBerg{gap:8px}#berge{gap:4px}#mBerg .tafel{gap:6px}}
+.touch #meldung{bottom:auto;top:24%}@media(max-width:900px){#meldung{bottom:150px;font-size:22px}}
+#meldung{width:max-content}#hud{text-shadow:0 0 3px #000b,0 1px 9px #000a}
+@media(max-width:600px){.touch #bandBox{bottom:112px}.touch #meldung{top:auto;bottom:240px}#grund{min-width:86px}}
+@media(max-height:480px){#menue{padding:12px 20px}#menue header{display:none}#berge button{min-height:44px}}
+@media(max-width:600px){#menue header p,#bDaten,#aWerte{display:none}#menue{gap:8px;grid-template-rows:auto auto minmax(190px,1fr) auto auto}#start{min-height:54px;font-size:26px}#mAuto .tafel{padding:8px 12px;font-size:15px}.klein button{padding:0 9px}#autos button{padding:7px 9px}}
+:root:fullscreen,:root:-webkit-full-screen{background:#8fb0cc}
+@media(max-height:480px) and (min-width:601px){#hoehe b{font-size:56px}#hoehe span{display:none}#tempo b{font-size:44px}.touch #werte{bottom:112px}.touch #meldung{top:70px;bottom:auto;font-size:20px}.karte{padding:16px 20px;gap:8px}.karte h2{font-size:28px}.karte dl{font-size:14px;gap:2px 14px}}
+@media(max-height:480px) and (min-width:601px){#menue{padding:12px 16px;gap:8px 12px;grid-template:auto minmax(0,1fr) auto/minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"b b" ". ." "a f"}#mBerg .tafel,#mAuto .tafel{display:none}#autos{grid-template-columns:repeat(3,minmax(0,1fr))}#autos button{padding:6px 10px}#autos b{font-size:19px}#mAuto,#menue footer{align-self:end}#menue footer{gap:6px}#start{min-height:48px;font-size:24px}.klein{gap:5px}.klein button{padding:0 9px;font-size:15px}}
+#navi{--n:#ff2f92;justify-self:start;margin-top:8px;display:grid;grid-template-columns:52px auto;gap:4px 14px;align-items:center;text-align:left;padding:8px 20px 9px 14px;min-width:250px;background:linear-gradient(rgba(8,14,18,.62),rgba(8,14,18,.42));border-radius:6px;border-bottom:3px solid var(--n);text-shadow:0 1px 4px #000!important}
+#navi[data-ziel=laden]{--n:#8df04c}#navi[data-ziel=aus]{--n:#ffffff80;opacity:.75;grid-template-columns:auto;min-width:0}#navi[data-ziel=aus] svg{display:none}
+#navi svg{width:52px;height:52px;fill:var(--n);stroke:#fff;stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 0 7px var(--n))}
+#navi b{display:block;font:700 27px/1.05 var(--kopf);white-space:nowrap;font-variant-numeric:tabular-nums}#navi span span{display:block;font:600 17px/1.25 var(--kopf);white-space:nowrap}#naviAkku{color:#b9f78e}#navi[data-gut="0"] #naviAkku{color:#ffb4a8}#naviAkku:empty{display:none!important}
+@media(max-width:600px){#navi{grid-template-columns:34px auto;gap:4px 9px;min-width:0;max-width:calc(50vw - 12px);padding:7px 10px}#navi svg{width:34px;height:34px}#navi b{font-size:19px;white-space:normal}#navi span span{font-size:15px;white-space:normal}}
+@media(max-height:480px) and (min-width:601px){#navi{padding:5px 14px 6px 10px;grid-template-columns:38px auto;min-width:200px}#navi svg{width:38px;height:38px}#navi b{font-size:21px}#navi span span{font-size:15px;display:inline-block;margin-right:12px}}
+#oben,#werte{z-index:1}
+#akku>#fluss{position:relative;height:9px;border-width:1px;background:linear-gradient(90deg,transparent calc(50% - 1px),#fff 0 calc(50% + 1px),transparent 0) #0007}#akku #flussB{position:absolute;top:0;background:var(--gelb)}#akku #flussB[data-rek="1"]{background:#38e1ff}#akku[data-rek="1"] #akkuT{color:#7eeaff;font-weight:700}#akku[data-rek="1"]>i:first-of-type{box-shadow:0 0 12px #38e1ff}
+@media(max-width:600px){#navi{max-width:calc(50vw - 26px);grid-template-columns:28px auto;gap:4px 8px;padding:7px 8px}#navi svg{width:28px;height:28px}#navi b{font-size:18px}}
+@media(max-width:600px){#navi{padding:6px;grid-template-columns:26px auto;gap:3px 6px}#navi svg{width:26px;height:26px}#navi b{font-size:17px}#navi span span{font-size:14px}}
+
+/* Offene Bergregion */
+#miniK{display:none;position:absolute;right:24px;top:76px;width:168px;height:168px;padding:0;border-radius:50%;overflow:hidden;border:3px solid #fff;background:#5b6a58;z-index:1}#mini{width:100%;height:100%;display:block}#miniK span{position:absolute;left:0;right:0;bottom:0;padding:3px 0 7px;font-size:15px;background:#10181ca8;color:#fff}
+[data-region="1"] #miniK{display:block}[data-region="1"] #bandBox{display:none}[data-region="1"] #bMenue{right:24px}[data-region="1"] #hoehe span{font-size:0}[data-region="1"] #hoehe span::after{content:"m Höhe";font-size:16px}[data-region="1"] #uhr{display:grid;gap:2px}[data-region="1"] #diff{margin:0;font-size:19px;color:#fff}
+#autos button:disabled{opacity:.55;cursor:default}#bNeu{justify-self:start;font-size:16px;background:#ffffff22}
+#karte{position:fixed;inset:0;z-index:5;background:#1b2622;display:flex;gap:24px;padding:18px 24px;align-items:center;justify-content:center;touch-action:none}
+#kBox{position:relative;flex:none;width:min(calc(100vh - 36px),calc(100vw - 340px));aspect-ratio:1}#kBild{width:100%;height:100%;display:block}
+#kOrte button{position:absolute;transform:translate(-22px,-50%);display:flex;align-items:center;gap:0;padding:0;background:none;min-width:44px;font-size:17px;white-space:nowrap;text-shadow:0 0 3px #000,0 0 5px #000,0 1px 2px #000}#kOrte button[data-links="1"]{flex-direction:row-reverse;transform:translate(calc(-100% + 22px),-50%)}
+#kOrte i{flex:none;width:18px;height:18px;margin:13px;border:2px solid #10181c;border-radius:50%;background:var(--o)}.gipfel{--o:#e23b2e}.aus{--o:#59b7ff}.lade{--o:#8df04c}.fund{--o:#ff9d1c}.gipfel.da,.aus.da,.da{--o:#ffd24a}.lade.da{--o:#8df04c}#kOrte .gipfel i{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);width:22px;height:20px;margin:12px 11px;border:0}
+#kOrte span{margin:0 -4px}#kOrte .aus:not(.da) span,#kOrte .fund span{display:none}#kOrte button:hover span,#kOrte button:focus-visible span,#kOrte [aria-pressed=true] span{display:block!important}#kOrte [aria-pressed=true] span{background:#ff2f92;padding:3px 8px;border-radius:3px;text-shadow:none}#kOrte [aria-pressed=true]{z-index:2}#kOrte [aria-pressed=true] i{outline:3px solid #ff2f92;outline-offset:2px}
+#kUnten{width:270px;display:grid;gap:16px;align-content:center}#kUnten h2{font-size:40px}#kText{min-height:4.4em}#kLeg{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px}#kLeg li::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--o);margin-right:7px}
+@media(max-aspect-ratio:1/1){#karte{flex-direction:column;padding:12px;gap:14px}#kBox{width:min(100%,calc(100vh - 270px))}#kUnten{width:100%;gap:8px}#kUnten h2{font-size:28px}#kText{min-height:3em}}
+@media(max-height:480px) and (min-width:601px){#karte{padding:8px 14px;gap:16px}#kBox{width:calc(100vh - 16px)}#kUnten{gap:8px}#kUnten h2{font-size:26px}#kLeg{display:none}#miniK{width:104px;height:104px;top:66px;right:14px}#miniK span{padding:1px 0 4px;font-size:13px}[data-region="1"] #bMenue{right:14px}}
+@media(max-width:600px){#miniK{width:96px;height:96px;right:14px;top:14px}#miniK span{padding:1px 0 4px;font-size:13px}[data-region="1"] #bMenue{right:14px;top:120px}#kOrte button{font-size:14px}[data-region="1"] #diff{font-size:16px;max-width:50vw}}
+
+#berge [data-b=region]{background:#d8261c;color:#fff}#berge [data-b=region]:hover{background:#e8463c}#berge [data-b=region][aria-pressed=true]{background:#fff;color:var(--ink)}
+@media(max-height:800px) and (min-width:901px){#berge{grid-template-columns:1fr 1fr;justify-items:stretch;gap:5px}#berge button,#berge #wuerfeln{min-width:0;padding-right:20px;font-size:17px;white-space:nowrap}#berge [data-b=region]{grid-column:1/3;font-size:20px}#berge button[aria-pressed=true]{transform:none}}
+
+@media(max-height:700px) and (min-width:901px){[data-region="1"] #bInfo{display:none}}
+@media(max-width:600px),(max-height:480px){[data-region="1"] #diff{display:none!important}#kOrte .lade span,#kOrte .da span{display:none}}
+
+/* Daumensteuerung: jede Bildhälfte ist Grifffläche, der Knüppel zeigt nur an */
+#zonen{display:none}.touch #zonen{display:block}#zonen>div{position:absolute;top:36%;bottom:0;width:50%;pointer-events:auto;touch-action:none}#zGas{left:0}#zLenk{right:0}
+.kn{--w:66px;--h:148px;position:absolute;display:flex;align-items:center;justify-content:space-between;width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);padding:7px;border-radius:40px;border:2px solid #ffffff8c;background:#10181a70;opacity:.75;pointer-events:none}
+#zGas .kn{flex-direction:column;left:59px;top:calc(100% - 96px)}#zLenk .kn{--w:164px;--h:66px;left:calc(100% - 156px);top:calc(100% - 55px)}[data-region="1"] #zLenk .kn{left:calc(100% - 106px)}
+.kn svg{width:26px;height:26px;fill:#fff;opacity:.85;flex:none}.kn b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0008}#zGas b{background:var(--gelb);transform:translateY(calc(var(--v,0)*46px))}#zLenk b{transform:translateX(calc(var(--v,0)*52px))}
+#zGas[data-modus=bremse] b{background:var(--rot)}#zGas[data-modus=rueck] b{background:#59b7ff}.kn span{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:700 17px/1 var(--kopf);white-space:nowrap;text-shadow:0 0 4px #000,0 1px 3px #000}#zonen .an .kn{opacity:1;border-color:#fff}
+.touch[data-kind="1"] #zGas{display:none}.touch[data-kind="1"] #zLenk{width:100%}
+.nurTouch{display:none!important}.touch .nurTouch{display:grid!important}.touch .nurTasten{display:none!important}
+.touch #werte{left:112px!important;bottom:18px!important}.touch[data-kind="1"] #werte{left:20px!important}
+@media(max-width:600px){.touch #zonen>div{top:46%}.touch #werte{left:16px!important;bottom:206px!important}.touch #meldung{bottom:330px!important;font-size:20px}.touch #akku,.touch #pv{width:190px}.touch[data-kind="1"] #werte{bottom:120px!important}}
+@media(max-height:480px) and (min-width:601px){.touch #akku,.touch #pv{width:210px}}
+
+/* Querformat: die Mitte bleibt frei. Navi links unter der Höhe, Meldungen schmal am oberen Rand */
+@media(min-aspect-ratio:1/1){#navi{min-width:0}#hud #meldung{top:14px!important;bottom:auto!important;font-size:20px;padding:8px 16px;max-width:min(460px,calc(100vw - 560px))}}
+@media(min-aspect-ratio:1/1) and (max-height:480px){#oben{left:16px;top:10px;grid-template-columns:auto auto;gap:0 16px;align-items:end;justify-content:start}#hoehe b{font-size:46px}#uhr b{font-size:26px}#navi{grid-column:1/3;margin-top:6px}#navi span span{display:block!important;margin:0!important}#bMenue{top:10px}#hud #meldung{top:10px!important;font-size:17px;padding:6px 12px;max-width:calc(100vw - 500px)}}
+
+/* Menü während der Fahrt: Leiste rechts, die Landschaft bleibt daneben sichtbar */
+#pause{position:fixed;right:0;top:0;bottom:0;width:min(400px,100vw);overflow:auto;touch-action:pan-y;z-index:5;background:#12191b;padding:20px 22px;display:grid;gap:14px;align-content:start}#pause h2{font-size:34px}#pause button:not(.gelb){background:#ffffff22}#pause button:not(.gelb):hover{background:#ffffff38}#pWeiter{min-height:54px;font-size:22px}
+.opt{display:grid;grid-template-columns:1fr 1fr;gap:6px}.opt button{padding:6px 10px;font-size:17px}.opt button:disabled{opacity:.5;cursor:default}
+#hilfe dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:15px}#hilfe dt{font:700 17px/1.4 var(--kopf);color:var(--gelb)}#hilfe dd{margin:0}
+@media(max-height:480px){#pause{width:min(460px,100vw);padding:10px 16px;gap:8px}#pause h2{display:none}#pWeiter{min-height:46px}.opt{grid-template-columns:repeat(3,1fr)}.opt button{font-size:16px;padding:4px 8px}}
+#mMehr[aria-expanded=true]{background:#fff;color:var(--ink)}
+#menue footer{position:relative}#mOpt{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px;background:#12191b;border-radius:3px}#mOpt button{font-size:17px;background:#ffffff22}#mOpt [aria-pressed=true]{background:#fff}
+@media(max-width:600px){.touch #hud #meldung{top:236px!important;bottom:auto!important}}
+@media(min-width:901px){#menue header h1{white-space:nowrap}}
+#nein{position:fixed;inset:0;z-index:7;display:grid;align-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;background:#a30f0fb8}#nein[hidden]{display:none}
+#nGross{font:700 30vw/.8 var(--kopf);white-space:nowrap;color:#fff;margin:0 0 min(4vh,30px);text-shadow:0 .03em 0 #5c0505;animation:nein .32s cubic-bezier(.2,1.6,.4,1)}#nText{font:700 clamp(20px,5vmin,34px)/1.15 var(--kopf);margin:0;color:#fff}#nZusatz{margin:0;color:#ffe3df;max-width:44ch;font-size:clamp(14px,2.6vmin,18px)}#nein .reihe{justify-content:center;margin-top:min(3vh,18px)}#nein button:not(.gelb){background:#0006}
+[data-modus=nein] #hud{visibility:hidden}.regel{margin:0;border-top:1px solid #ffffff2e;padding-top:10px}
+@keyframes nein{from{transform:scale(1.6);opacity:0}}@media(prefers-reduced-motion:reduce){#nGross{animation:none}}
+
+/* Sechstes Fahrzeug: eigenes Modell */
+#autos[data-n="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}#autos[data-n="6"] button{padding:10px 9px}#oQuelle:empty{display:none}#oQuelle{font-size:15px;opacity:.85}
+@media(max-width:600px),(max-height:480px){#autos[data-n="6"]{grid-template-columns:repeat(3,minmax(0,1fr))}#autos[data-n="6"] button{padding:6px 9px}}

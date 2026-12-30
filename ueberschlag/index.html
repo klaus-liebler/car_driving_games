@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Überschlag</title>
+<meta name="claude:search" content="Überschlag ist ein 3D-Stuntrennspiel im Browser. Man fährt vier eigene Elektroautos auf Zeit über Loopings, Schrauben, Schanzen und Steilkurven, gegen den eigenen Geist oder einen Rivalen. Mit Streckeneditor zum Bauen, Speichern, Teilen und Testfahren. Arcade-Rennspiel mit Baukasten-Strecken.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Dela+Gothic+One&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body data-mode="boot">
+<canvas id="view"></canvas>
+<div id="boot"><h1>Überschlag</h1><p id="bootMsg">Strecke wird aufgebaut …</p></div>
+
+<nav id="home" aria-label="Startbildschirm">
+  <h1 class="vh">Überschlag</h1>
+  <button id="h_go">Fahren</button><button id="h_car">Auto</button><button id="h_track">Strecke</button><button id="h_edit">Streckeneditor</button><button id="h_set">Einstellungen</button>
+  <div id="hKid"></div>
+</nav>
+<div id="hCar" hidden><div id="carSlot"></div><button id="hCarOk" class="go">Fertig</button></div>
+<div id="setBox" class="card" hidden><h2>Einstellungen</h2><div class="grid2"><button id="oSnd" class="tg">Ton</button><button id="oMus" class="tg">Musik</button><button id="oHq" class="tg">Hohe Grafik</button><button id="oRetro" class="tg">Pixelgrafik wie früher</button></div><label>Ansicht beim Fahren (Taste C)<select id="camSel"></select></label><div class="row"><button id="setClose" class="go">Fertig</button><button id="oFull">Vollbild</button><button id="oSrc">Quellen</button></div></div>
+<div id="edBox" class="card" hidden><h2>Streckeneditor</h2><p>Teile antippen, sie hängen sich an die Strecke. Danach sofort testfahren.</p><button id="eDraft">Letzten Entwurf weiterbauen</button><button id="mNew" class="go">Neue Strecke bauen</button><label>Vorhandene Strecke umbauen<select id="edSel"></select></label><div class="row"><button id="edOpen">Öffnen</button><button id="edClose">Zurück</button></div></div>
+
+<div id="menu">
+  <div id="mTop"><button id="mHome">Startbildschirm</button></div>
+  <section id="mL">
+    <h1>Strecken</h1>
+    <p id="tInfo"></p>
+    <div id="tracks" aria-label="Strecken"></div>
+    <div class="row"><button id="mEdit">Bearbeiten</button><button id="mDel" hidden>Löschen</button></div>
+  </section>
+  <section id="mR">
+    <div id="mCar"><div id="cars" aria-label="Autos"></div><p id="cInfo"></p><div id="cStats"></div></div>
+    <div id="mGoBox"><button id="oKid" class="tg" title="Nur lenken, Gas und Bremse macht das Auto"><b>Kindermodus</b><small>Nur lenken</small></button><label>Gegner<select id="rivalSel"><option value="geist">Eigene Bestzeit</option><option value="rivale">Rivale</option><option value="aus">Keiner</option></select></label><button id="mGo" class="go">Fahren</button></div>
+  </section>
+</div>
+
+<div id="srcBox" class="card" hidden><h2>Quellen und Lizenzen</h2><ul id="srcList"></ul><p>Strecken, Streckenteile, übrige Autos, Klänge und Musik sind eigene Entwürfe für dieses Spiel.</p><button id="srcClose">Schließen</button></div>
+
+<div id="race">
+  <div id="tl"><span id="time">0:00,00</span><div>Bestzeit <span id="best">–</span></div><div id="laps">Runde <span id="lap">1/1</span></div></div>
+  <div id="tr2"><button id="bMenu" title="Esc">Menü</button></div>
+  <svg id="map" viewBox="0 0 150 150" aria-hidden="true"><g id="mapH"></g><path id="mapQ"/><path id="mapP"/><circle id="dGh" r="4" fill="#8fe6ff"/><circle id="dRi" r="4.5" fill="#ffc93c"/><circle id="dMe" r="5.5" fill="#ff5a3c" stroke="#fff" stroke-width="1.5"/></svg>
+  <svg id="gauge" viewBox="0 0 200 150" aria-hidden="true"><path d="M25 128A82 82 0 1 1 175 128" stroke="#0b2a3599"/><path id="rev" d="M25 128A82 82 0 1 1 175 128" stroke="#ff5a3c" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/><text id="spd" x="100" y="108">0</text><text x="100" y="130">km/h</text><text id="gear" x="100" y="54" style="font-size:22px">1</text></svg>
+  <div id="msg" role="status"></div><button id="hint" hidden></button>
+  <div id="pads"><div id="zGas" class="dz dzG"><div class="dk"><b>Gas</b><i></i><b id="zText">Bremse</b></div></div><div id="zLenk" class="dz dzL"><div class="dk"><b>◀</b><i></i><b>▶</b></div></div></div>
+  <div id="pause" class="card" hidden><h2>Menü</h2><button id="pGo" class="go">Weiterfahren</button><div class="grid2"><button id="pReset">Zurück auf die Strecke</button><button id="pRe">Neu starten</button><button id="pSnd" class="tg">Ton</button><button id="pMus" class="tg">Musik</button></div><label>Ansicht<select id="pCam"></select></label><button id="pEnd">Fahrt beenden</button><details><summary>Steuerung</summary><p class="kHelp">Pfeiltasten oder WASD fahren, Leertaste Handbremse, R zurücksetzen, C Ansicht wechseln, Enter Neustart. Ein Gamepad geht auch.</p><p class="tHelp">Rechter Daumen lenkt, linker bestimmt das Tempo: hoch schneller, runter bremsen, im Stand nochmal runter rückwärts. Du kannst überall in der Bildhälfte aufsetzen.</p></details></div>
+  <div id="result" class="card" hidden><h2 id="rTitle"></h2><div id="rTime"></div><p id="rInfo"></p><ul id="rMedals"></ul><p id="rLaps"></p><div class="row"><button id="rRe" class="go">Noch einmal</button><button id="rEnd">Zurück</button></div></div>
+</div>
+
+<div id="edit">
+  <div id="eTop"><button id="eMenuB">Menü</button><span class="sp"></span><button id="eTest" class="go">Testfahrt</button></div>
+  <div id="eMenu" class="card" hidden><h2>Strecke</h2><label>Name<input id="eName" maxlength="40" aria-label="Name der Strecke"></label><div class="grid2"><label>Landschaft<select id="eTheme" aria-label="Landschaft"><option value="heide">Heide am Abend</option><option value="salz">Salzebene</option><option value="nacht">Nacht mit Nordlicht</option></select></label><label>Runden<select id="eLaps" aria-label="Runden"><option value="1">1 Runde</option><option value="2">2 Runden</option><option value="3">3 Runden</option><option value="4">4 Runden</option><option value="5">5 Runden</option></select></label></div><button id="eSave" class="go">Speichern</button><div class="grid2"><button id="eShare">Teilen</button><button id="eNew">Neu beginnen</button><button id="eExit">Startbildschirm</button><button id="eMenuOk">Weiterbauen</button></div></div>
+  <div id="eState"></div>
+  <div id="eSide"><button id="eAuto">Runde schließen</button><button id="eUndo">Rückgängig</button><button id="eTools" aria-expanded="false">Werkzeuge</button><button id="eRedo">Wiederholen</button><button id="eBack">Letztes Teil weg</button><button id="eErase">Abreißen</button><button id="eRot">Drehen</button><button id="eUp">Etage hoch</button><span id="eLvl">Etage 0</span><button id="eDown">Etage runter</button></div>
+  <div id="eHelp" hidden><ol><li>Unten ein Teil antippen. Es hängt sich an den Pfeil.</li><li>„Runde schließen“ baut den Rückweg zum Start.</li><li>Unter „Gelände“ entstehen Hügel und Hochebenen. Auf türkise Hänge passt nur die Rampe, gerade hinauf oder hinab. Rote Ecken bleiben frei.</li><li>„Testfahrt“ probiert die Strecke aus.</li></ol><button id="eHelpOk">Verstanden</button></div>
+  <div id="palette"></div>
+  <div id="shareBox" class="card" hidden><h2>Strecke teilen</h2><p>Kopiere den Code zum Weitergeben oder füge einen fremden Code ein und lade ihn.</p><textarea id="shareTxt" spellcheck="false" aria-label="Streckencode"></textarea><p id="shareMsg" role="status"></p><div class="row"><button id="shareCopy" class="go">Kopieren</button><button id="shareLoad">Code laden</button><button id="shareClose">Schließen</button></div></div>
+</div>
+<div id="toast" role="status"></div>
+<script>
+addEventListener('error', function (e) { var b = document.getElementById('bootMsg'); if (b) b.textContent = 'Das Spiel konnte nicht starten. Es braucht einen aktuellen Browser mit WebGL. (' + (e.message || 'Ladefehler') + ')'; }, true);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

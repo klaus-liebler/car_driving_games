@@ -1,0 +1,5 @@
+// wie t3.mjs, nur mit dem Fahrwerk aus einer spec.json: node t3e.mjs <Berg> [spec.json]
+import {Berg,BERGE,zufallsBerg} from '../../js/berg.js';import {Auto,Lotse,DT} from '../../js/sim.js';import fs from 'fs';const F=JSON.parse(fs.readFileSync(new URL('../../assets/felsen.json',import.meta.url))),s=JSON.parse(fs.readFileSync(process.argv[3]||'/root/id5/spec.json'));
+for(const N of process.argv[2].split(',')){const d=+N<10?BERGE[+N]:zufallsBerg(+N),b=new Berg(d,F),a=new Auto(b,s),l=new Lotse(a);let n=0,ev={},mv=0;const t=Date.now();for(let i=0;i<360;i++)a.schritt({});const c=a.r.map(r=>(r.c/s.hub).toFixed(2)).join();
+while(a.zeit<700&&!a.fertig&&Date.now()-t<30000){a.schritt(l.eingabe());b.leben?.bewege(DT,a.p);n++;mv=Math.max(mv,a.tempo);for(const e of a.ev)ev[e.k]=(ev[e.k]||0)+1;a.ev.length=0;if(l.ab>14&&n%240==0)l.neuerWeg()}
+console.log(d.name,c,'|',a.fertig,a.hoch|0,'/',b.rise|0,'Zeit',a.zeit|0,'Akku',a.akku.toFixed(2),'v',mv.toFixed(1),'Reset',a.ruecks,JSON.stringify(ev),a.nein?.n||'')}
