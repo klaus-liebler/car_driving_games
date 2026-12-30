@@ -31,4 +31,6 @@ Für die Browsertests in `peakpower/werkzeuge/` und `weitblick/werkzeuge/` (zum 
 
 Legt unter `dist/<spiel>/` je einen eigenständigen Ordner samt Bibliothek an.
 
+Auf einen eigenen Server mit nginx bringt sie `.\deploy\server\deploy.ps1`, siehe [deploy/server](deploy/server/README.md).
+
 Fahrzeugmodelle mit ungeklärter Lizenz (`*.glb`) gehören nicht ins Repository.
