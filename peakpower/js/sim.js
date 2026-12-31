@@ -1,4 +1,5 @@
 // Fahrphysik: Starrkörper mit Einzelradfederung auf dem echten Gelände. Fester Takt, ohne Grafik, läuft auch in Node.
+import { bergen, schweben } from './bergen.js';
 import { klemm as clamp } from '../../car_driving_common/js/mathe.js';
 export const DT = 1 / 120, G = 9.81;
 // Strafsekunden je berührter Sache, eine Sekunde steht für 50 Euro
@@ -14,10 +15,11 @@ const SUB = 2, H = DT / SUB;
 export const AUTOS = [
   { id: 'gams', name: 'Gämse', art: 'Vier Radmotoren', info: 'Leicht, wendig, verzeiht viel. Beide Achsen lenken.', acc: 9.6, kw: 62, vmax: 21, akku: 3.3, hub: 0.34, rad: 0.42, griff: 1.03, eis: 1, watt: 0.7, hinten: 0.45, l: 1.32, b: 0.86, hoch: 1.55, xs: [1.32, -1.32], haube: [1.08, 1.0], farbe: 0xe86a1c },
   { id: 'bock', name: 'Steinbock', art: 'Schwerer Kletterer', info: 'Monstertruck-Räder, riesiger Federweg, viel Kraft, großer Akku. Oben eher gemütlich.', acc: 11.2, kw: 48, vmax: 16.5, akku: 3.9, hub: 0.52, rad: 0.8, schwer: 0.22, griff: 1.1, eis: 1, watt: 1.0, hinten: 0.6, l: 1.6, b: 1.14, hoch: 2.25, xs: [1.6, -1.6], haube: [1.62, 1.04], farbe: 0x4d6b52 },
-  { id: 'firn', name: 'Auerochs', art: 'Elektro-Traktor', info: 'Traktor mit Schneeketten: hinten starre Achse und große Räder, vorn sehr weiter Lenkeinschlag. Zuhause auf Firn und Blankeis.', acc: 10.4, kw: 54, vmax: 16.5, akku: 3.7, hub: 0.36, rad: 0.5, radh: 0.78, starr: 0.07, lenkw: 1, griff: 1.02, eis: 2.35, watt: 0.85, hinten: 0, l: 1.4, b: 1.0, hoch: 2.15, xs: [1.4, -1.4], haube: [1.4, 0.62], farbe: 0xe2a91c },
+  { id: 'firn', name: 'Auerochs', art: 'Elektro-Rallyetraktor', info: 'Rallye-Traktor mit Rohrkäfig und Akku statt Motor: starre Hinterachse, grobe Stollenreifen mit Spikes, vorn sehr weiter Lenkeinschlag. Zuhause auf Firn und Blankeis.', acc: 10.4, kw: 54, vmax: 16.5, akku: 3.7, hub: 0.36, rad: 0.615, radh: 0.7, starr: 0.07, lenkw: 0.8, griff: 1.02, eis: 2.35, watt: 0.9, hinten: 0, l: 1.35, b: 1.08, hoch: 2.3, xs: [1.35, -1.35], haube: [1.42, 0.85], farbe: 0xe2691c },
   { id: 'sonne', name: 'Heliotrop', art: 'PV-Prototyp', info: 'Fährt mit Sonne: große Module auf dem Dach, kleiner Pufferakku. Im Schatten kriecht es nur noch.', acc: 8.6, kw: 40, vmax: 17, akku: 0.32, hub: 0.36, rad: 0.45, griff: 1.02, eis: 1.05, watt: 0.65, hinten: 0.5, l: 1.62, b: 1.02, hoch: 1.75, xs: [1.62, -1.62], pv: 27, haube: [1.02, 1.24], farbe: 0x1d4f91 },
   { id: 'murmel', name: 'Murmel', art: 'Kettenfahrzeug', info: 'Zwei Gummiketten, dreht auf der Stelle. Krallt sich in Geröll und Firn und watet am tiefsten, ist aber langsam.', acc: 12, kw: 46, vmax: 13.5, akku: 4.2, hub: 0.3, rad: 0.3, griff: 1.12, eis: 1.7, watt: 1.05, hinten: 0, l: 1.55, b: 0.9, hoch: 1.75, xs: [1.23, 0.41, -0.41, -1.23], kette: { z: 1.78, y: 0.2, r: 0.27, dreh: 1.9, weich: 1.2 }, haube: [1.22, 1.42], farbe: 0xa3282c },
   // Leistungsgewicht, Beschleunigung und Spitze nach den Daten elektrischer Bergrennwagen: 500 kW auf 1.100 kg, 2,25 s auf 100 km/h, rund 240 km/h
+  { id: 'luchs', name: 'Luchs', art: 'Rallye-Coupé', info: 'Rallye-Coupé mit Allrad und Geländereifen: schnell auf Schotter, dabei hoch genug für Wiesen und Bäche.', acc: 12, kw: 190, vmax: 47, brems: 12, akku: 5.2, hub: 0.34, rad: 0.4, griff: 1.15, eis: 1.15, watt: 0.62, hinten: 0.3, lenkw: 0.6, rueckst: 9, stabil: 5, tc: 0.95, luft: 0.0005, l: 1.45, ue: 0.8, b: 0.87, hoch: 1.62, xs: [1.45, -1.45], haube: [0.98, 1.08], farbe: 0xe9e9e7 },
   { id: 'falke', name: 'Falke', art: 'Rennwagen', info: 'Rennwagen mit Gierregelung: in gut zwei Sekunden auf 100, Spitze 245 km/h. Setzt im Gelände auf.', acc: 15, kw: 455, vmax: 70, brems: 15, akku: 6.5, hub: 0.22, rad: 0.37, griff: 1.35, eis: 1, watt: 0.4, hinten: 0.12, lenkw: 0.55, rueckst: 14, stabil: 9, tiefer: 0.07, abtrieb: 0.0034, tc: 0.95, luft: 0.0004, l: 1.45, b: 0.84, hoch: 1.34, xs: [1.45, -1.45], haube: [0.6, 1.22], farbe: 0x4b34a8 }
 ];
 
@@ -30,7 +32,7 @@ export class Auto {
   neu() { Object.assign(this, { zeit: 0, akku: 1, hoch: 0, hochZeit: 0, strafe: 0, busse: 0, ruhe: 0, zuletzt: null, ruecks: 0, wechsel: false, fertig: null, flut: 0, kopf: 0, gestartet: false, weg: 0, geborgen: 0, rekW: 0, kwh: 0, pvW: 0, sonne: 1, leer: 0, sicher: [], st: this.b.ab, stAb: 0, abseits: 0 }); this.setze(this.b.start.x, this.b.start.z, this.b.start.dir || 0); this.y0 = this.p[1]; }
   // aufrecht auf den Hang stellen; dir: Blickrichtung (0 = bergauf)
   setze(x, z, dir) { const b = this.b, h = (a, c) => b.flaeche(a, c), n = norm([h(x - 1.2, z) - h(x + 1.2, z), 2.4, h(x, z - 1.2) - h(x, z + 1.2)]), y = Math.max(h(x, z), h(x + 1, z + 1.4), h(x - 1, z + 1.4), h(x + 1, z - 1.4), h(x - 1, z - 1.4));
-    this.f = [Math.sin(dir), 0, Math.cos(dir)]; this.u = n; this.f = norm(add(this.f, n, -dot(this.f, n))); this.p = [x, Math.max(h(x, z) + 0.15, y - 0.3) + this.s.rad + this.s.hub * 0.6, z]; this.v = [0, 0, 0]; this.om = [0, 0, 0]; this.lenk = 0; this.gas = 0; this.luftZ = 0; this.kopf = 0; this.flut = 0; this.tief = 0; for (const r of this.r) { r.c = 0; r.vdreh = 0; } }
+    this.f = [Math.sin(dir), 0, Math.cos(dir)]; this.u = n; this.f = norm(add(this.f, n, -dot(this.f, n))); this.p = [x, Math.max(h(x, z) + 0.15, y - 0.3) + this.s.rad + this.s.hub * 0.6, z]; this.v = [0, 0, 0]; this.om = [0, 0, 0]; this.lenk = 0; this.gas = 0; this.luftZ = 0; this.schweb = null; this.kipp = 0; this.gut = [x, h(x, z), z, dir, this.st]; this.kopf = 0; this.flut = 0; this.tief = 0; for (const r of this.r) { r.c = 0; r.vdreh = 0; } }
   // Auf den nächsten Kartenausschnitt der Straße wechseln, ohne Tempo und Lage zu verlieren
   umziehen(b) { const a = this.b, p = this.p, x = p[0] + a.versatz[0] - b.versatz[0], z = p[2] + a.versatz[2] - b.versatz[2], dy = b.hoehe(x, z) - a.hoehe(p[0], p[2]); this.p = [x, p[1] + dy, z]; this.y0 += a.versatz[1] - b.versatz[1]; this.b = b; this.st = b.stelle(x, z, b.ab, 60)[0]; this.stAb = this.abseits = 0; this.wechsel = false; this.nah = []; this.nahT = null; this.lader = null; this.sicher = [[x, z, Math.atan2(this.f[0], this.f[2]), this.zeit]]; }
   get tempo() { return len(this.v); }
@@ -41,7 +43,7 @@ export class Auto {
   kraft(F, arm) { this.F = add(this.F, F); this.T = add(this.T, cross(arm, F)); }
 
   schritt(inp) {
-    const s = this.s, b = this.b; 
+    const s = this.s, b = this.b; if (this.schweb) return schweben(this, DT);
     // Nach dem Ende bremst der Wagen zügig ab und steht dann fest, auch am steilsten Gipfel
     if (!this.fertig) this.steht = 0; else { if (this.steht) { this.v = [0, 0, 0]; this.om = [0, 0, 0]; this.gas = this.br = this.rueck = this.schlupf = this.rutsch = this.reg = 0; for (const r of this.r) { r.vdreh = 0; r.slip = 0; } return; }
       inp = { gas: 0, bremse: 1, lenk: 0, hand: 1, halt: 1 }; this.nachlauf = (this.nachlauf || 0) + DT; if (this.anBoden) { const k = Math.exp(-1.2 * DT); this.v = this.v.map(q => q * k); if (this.anBoden >= Math.min(4, this.nr) - 1 && ((this.tempo < 0.35 && len(this.om) < 0.25) || this.nachlauf > 4)) this.steht = 1; } } if (!this.fertig) this.nachlauf = 0;
@@ -63,7 +65,7 @@ export class Auto {
       this.wanne(); this.wasser(H);
       // Luftwiderstand, Drehdämpfung, in der Luft leichte Lagekontrolle
       this.F = add(this.F, this.v, -(s.luft || 0.006) * v - 0.012); if (s.abtrieb) this.F = add(this.F, u, -ab); if (s.stabil && boden > 2 && !inp.hand && Math.abs(vf) > 3) { const soll = clamp(-vf * Math.tan(lw) * (1 + s.hinten) / (2 * s.l), -quer / Math.abs(vf), quer / Math.abs(vf)); this.T = add(this.T, u, clamp((soll - dot(this.om, u)) * s.stabil, -7, 7) * this.I[1]); } const d = boden ? 0.9 : 0.35; this.T = add(this.T, this.om, -d);
-      if (!boden) { this.T = add(this.T, re, -(gas - br - rueck) * 0.9); this.T = add(this.T, u, -this.lenk * 0.8); if (u[1] < 0.45) this.T = add(this.T, f, this.lenk * 7); this.luftZ += H; } else this.luftZ = 0;
+      if (!boden) { if (u[1] > 0.45) { this.T = add(this.T, re, -(gas - br - rueck) * 0.9); this.T = add(this.T, u, -this.lenk * 0.8); } this.luftZ += H; } else this.luftZ = 0;
       this.v = add(this.v, this.F, H); const L = [dot(this.T, re) / this.I[0], dot(this.T, u) / this.I[1], dot(this.T, f) / this.I[2]]; this.om = add(add(add(this.om, re, L[0] * H), u, L[1] * H), f, L[2] * H); const w = len(this.om); if (w > 7) this.om = this.om.map(q => q * 7 / w);
       this.p = add(this.p, this.v, H); this.f = norm(add(this.f, cross(this.om, this.f), H)); this.u = add(this.u, cross(this.om, this.u), H); this.u = norm(add(this.u, this.f, -dot(this.u, this.f))); this.aufschlag(); this.anBoden = boden;
     }
@@ -125,7 +127,9 @@ export class Auto {
   stossen(a, n, pen, hart = 16) { const v = add(this.v, cross(this.om, a)), vn = dot(v, n), N = Math.max(0, Math.min(pen, 0.4) * 130 - vn * hart); if (vn < -1.2) this.schlag(-vn * 1.4); this.kraft([n[0] * N, n[1] * N, n[2] * N], a); }
   schlag(v) { if (this.zeit - (this.lz || -9) < 0.25 && v < (this.lv || 0) * 1.5) return; this.lz = this.zeit; this.lv = v; this.ev.push({ k: 'schlag', v }); }
   wasser(h) {
-    const w = this.b.tiefe(this.p[0], this.p[2]); this.tief = 0; if (!w || w.d <= 0.02) return; const unter = w.y - (this.p[1] - this.s.rad - this.s.hub * 0.55); if (unter <= 0) return; this.tief = unter; const K = this.s.kette, e = clamp(unter / 1.2, 0, 1) * (K ? 0.55 : 1), auf = clamp((unter - (K ? 1.05 : 0.75)) * 0.8, 0, 0.8) * G; // Ketten halten den Wagen am Grund this.F = add(this.F, this.v, -e * (0.7 + 0.22 * this.tempo)); this.F[1] += auf; const st = unter > 0.7 ? 1.7 : 0.25; if (w.fx === undefined) this.F[0] += w.b.dir * st * e; else { this.F[0] += w.fx * st * e; this.F[2] += w.fz * st * e; } this.T = add(this.T, this.om, -e * 1.5);
+    const w = this.b.tiefe(this.p[0], this.p[2]); this.tief = 0; if (!w || w.d <= 0.02) return; const unter = w.y - (this.p[1] - this.s.rad - this.s.hub * 0.55); if (unter <= 0) return; this.tief = unter; const K = this.s.kette, e = clamp(unter / 1.2, 0, 1) * (K ? 0.55 : 1), auf = clamp((unter - (K ? 1.05 : 0.75)) * 0.8, 0, 0.8) * G;
+    // Ketten halten den Wagen am Grund. Widerstand wächst mit dem Tempo, schlägt aber höchstens mit gut 2 g zu
+    const vl = len(this.v); this.F = add(this.F, this.v, -Math.min(e * (0.7 + 0.22 * vl), 22 / Math.max(vl, 0.1))); this.F[1] += auf; const st = (unter > 0.7 ? 1.7 : 0.25) * e; if (w.fx === undefined) this.F[0] += w.b.dir * st; else { this.F[0] += w.fx * st; this.F[2] += w.fz * st; } this.T = add(this.T, this.om, -e * 1.5);
   }
   energie(arbeit, br, vf) {
     const s = this.s, nutz = s.akku * 3600 * (this.b.def.reichweite || 1); // J je kg
@@ -143,8 +147,10 @@ export class Auto {
     if (b.strasse) { const [i, d] = b.stelle(this.p[0], this.p[2], this.st ?? b.ab); this.st = i; this.stAb = d; this.abseits = d > 13 ? (this.abseits || 0) + DT * (d > 26 ? 4 : 1) : 0; if (this.abseits > 1.6) { this.abseits = 0; this.ev.push({ k: 'abseits' }); return this.zurueck(true); } if (!b.letzt && i >= b.bis && !this.wechsel) { this.wechsel = true; this.ev.push({ k: 'abschnitt' }); } }
     if (!this.o.frei && (!b.strasse || b.letzt && this.st > b.bis - 12) && Math.hypot(this.p[0] - b.gipfel.x, this.p[2] - b.gipfel.z) < (b.strasse ? 6 : 10) && this.p[1] > b.gipfel.y - 3) { this.fertig = 'gipfel'; this.hoch = Math.max(h, this.hoch); this.hochZeit = this.zeit; this.ev.push({ k: 'gipfel' }); return; }
     // Wassereinbruch
-    if (this.tief > this.s.watt + 0.35) { this.flut += DT; if (this.flut > 1.1) { this.ev.push({ k: 'abgesoffen' }); return this.zurueck(true); } } else this.flut = Math.max(0, this.flut - DT);
-    this.kopf = this.u[1] < 0.35 && this.tempo < 1.5 ? this.kopf + DT : 0; if (this.kopf > 2.5) { this.ev.push({ k: 'umgekippt' }); return this.zurueck(true); }
+    if (this.tief > this.s.watt + 0.35) { this.flut += DT; if (this.flut > 1.1) { this.ev.push({ k: 'abgesoffen' }); return this.zurueck(true, true); } } else this.flut = Math.max(0, this.flut - DT);
+    // Umgekippt: liegt auf Seite oder Dach, oder rollt schon länger. gut: letzter Stand auf den Rädern im Trockenen
+    const steht = this.u[1] > 0.6 && this.anBoden >= 2, liegt = this.u[1] < 0.4 || this.u[1] < 0.6 && !this.anBoden && this.tempo < 1; if (steht) this.kipp = this.kopf = 0; else if (liegt) { this.kipp += DT; if (this.tempo < 2) this.kopf += DT; } if (this.kopf > 1.1 || this.kipp > 4) { this.ev.push({ k: 'umgekippt' }); return this.zurueck(true, true); }
+    if (this.anBoden >= 2 && this.u[1] > 0.6 && this.tief < 0.1) { const g = this.gut; g[0] = this.p[0]; g[1] = b.flaeche(this.p[0], this.p[2], this.p[1]); g[2] = this.p[2]; g[3] = Math.atan2(this.f[0], this.f[2]); g[4] = this.st; }
     if (b.draussen(this.p[0], this.p[2]) || this.p[1] < b.hoehe(this.p[0], this.p[2]) - 4) { this.ev.push({ k: 'rand' }); return this.zurueck(true); }
     // Leer: beim PV-Prototyp lädt die Sonne nach, sonst ist Schluss
     if (this.akku <= 0 && this.tempo < 0.5 && !this.lader) { this.leer += DT; if (this.leer > (this.s.pv ? 1e9 : 2)) { if (!this.o.frei) this.fertig = 'leer'; this.leer = 0; this.ev.push({ k: 'leer' }); } } else this.leer = 0;
@@ -153,7 +159,7 @@ export class Auto {
   // Hütte, Zaun, Mast und Co. berührt: einmal je Rempler zahlen, erst nach drei Sekunden Abstand wieder
   gebuehr(t) { const neu = this.ruhe <= 0 || t.art !== this.zuletzt && this.ruhe < 2; this.ruhe = 3; if (!neu) return; this.zuletzt = t.art; const s = BUSSE[t.art], uhr = !this.o.kind && !this.o.frei; if (uhr) { this.zeit += s; this.strafe += s; this.busse += s * EURO; } this.ev.push({ k: 'busse', art: t.art, n: t.n, s, euro: s * EURO, uhr }); }
   // Auf die letzte sichere Stelle zurück; mehrfach drücken geht weiter zurück
-  zurueck(auto) { if (this.fertig) return; const b0 = this.b, l = this.sicher; while (l.length > 1 && (this.zeit - l[l.length - 1][3] < 1.6 || Math.hypot(l[l.length - 1][0] - this.p[0], l[l.length - 1][1] - this.p[2]) < 4)) l.pop(); const q = l.length > 1 ? l.pop() : l[0] || [this.b.start.x, this.b.start.z, this.b.start.dir || 0]; this.setze(q[0], q[1], q[2]); if (b0.strasse) this.st = b0.stelle(q[0], q[1], this.st, 400)[0]; if (!this.o.kind && !this.o.frei) { this.zeit += 5; this.strafe += 5; } this.ruecks++; this.ev.push({ k: 'zurueck', auto }); }
+  zurueck(auto, nah = this.u[1] < 0.4 || this.tief > this.s.watt) { if (this.fertig || this.schweb) return; if (nah && bergen(this)) { if (!this.o.kind && !this.o.frei) { this.zeit += 5; this.strafe += 5; } this.flut = this.kopf = this.kipp = 0; this.ruecks++; this.ev.push({ k: 'geborgen', auto }); return; } const b0 = this.b, l = this.sicher; while (l.length > 1 && (this.zeit - l[l.length - 1][3] < 1.6 || Math.hypot(l[l.length - 1][0] - this.p[0], l[l.length - 1][1] - this.p[2]) < 4)) l.pop(); const q = l.length > 1 ? l.pop() : l[0] || [this.b.start.x, this.b.start.z, this.b.start.dir || 0]; this.setze(q[0], q[1], q[2]); if (b0.strasse) this.st = b0.stelle(q[0], q[1], this.st, 400)[0]; if (!this.o.kind && !this.o.frei) { this.zeit += 5; this.strafe += 5; } this.ruecks++; this.ev.push({ k: 'zurueck', auto }); }
 }
 
 // Fahrer: folgt einer Spur aus der Wegsuche. Für Tests, Vorführung und die Hilfe im Kindermodus

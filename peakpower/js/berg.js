@@ -5,6 +5,7 @@ import { glatt as ss, klemm as clamp, mix, rand } from '../../car_driving_common
 export { ss, clamp, mix, rand };
 import { Leben, MENGE, planen } from './leben.js';
 import { talHoehe, taelerPlanen } from './taeler.js';
+import { schanzenBauen, schanzenPlanen } from './schanzen.js';
 export const LAGEN = ['wiese', 'wald', 'geroell', 'fels', 'schnee', 'eis', 'kies', 'schrofen'];
 export const GRIP = [0.95, 0.9, 0.8, 1.12, 0.62, 0.18, 0.78, 1.0];
 export const NAMEN = ['Wiese', 'Waldboden', 'Geröll', 'Fels', 'Firn', 'Blankeis', 'Kies', 'Schrofen'];
@@ -47,7 +48,7 @@ export class Berg {
     this.def = def; this.felsen = felsen;
     for (let v = 0; v < 12; v++) { this.bau(def.seed + v * 101); if (this.weg) { this.versuch = v; break; } }
   }
-  bau(seed) {
+  bau(seed) { this.steineDa = false;
     const d = this.def, N = this.N = rauschen(seed), r = rand(seed * 31 + 7);
     this.L = d.len; this.nx = Math.round(2 * this.hx / C) + 1; this.nz = Math.round((d.len + 95 - this.z0) / C) + 1; this.Z1 = this.z0 + (this.nz - 1) * C;
     this.sun = (() => { const a = d.sonne[0] * Math.PI / 180, e = d.sonne[1] * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]; })();
@@ -60,8 +61,8 @@ export class Berg {
     const f = u => { let q = u < 0 ? 0.15 : u > d.len ? -0.7 : mix(0.25, 1, ss(6, 50, u)); const t = u / d.len; if (t > d.schnee) q *= 0.66; else if (t > d.wald[1]) q *= 1.12; if (u > d.len - 16 && u <= d.len) q *= 0.3; for (const b of B) q *= mix(0.12, 1, ss(8, 34, Math.abs(u - b.u))); return q; };
     let sum = 0; for (let u = 0; u < d.len; u++) sum += f(u); const k = d.rise / sum; this.steil = k;
     for (let i = 0; i < nP; i++) { P[i] = s; s += f(i - 80) * k; } const p0 = P[80]; for (let i = 0; i < nP; i++) P[i] -= p0;
-    this.hoehen(seed); this.erosion(seed); this.schneiden(r); this.untergrund(); this.ebnen(); this.hindernisse(r);
-    this.weg = this.suche(); if (!this.weg) return; taelerPlanen(this, seed); this.stationen(r); const { plan, rode } = planen(this, this.weg, MENGE(d.len), seed * 17 + 3); this.roden(rode); this.leben = new Leben(this, plan); this.licht(); for (const w of this.leben.W) this.leben.boden(w);
+    this.hoehen(seed); this.erosion(seed); this.schneiden(r); this.untergrund(); this.ebnen(); this.schanzen = []; const raum = this.spur ? schanzenBauen(this, schanzenPlanen(this)) : []; this.hindernisse(r); this.roden(raum);
+    this.steineDa = true; this.weg = this.suche(); if (!this.weg) return; taelerPlanen(this, seed); this.stationen(r); const { plan, rode } = planen(this, this.weg, MENGE(d.len), seed * 17 + 3); this.roden(rode); this.leben = new Leben(this, plan); this.licht(); for (const w of this.leben.W) this.leben.boden(w);
   }
   // Bäume und Steine auf Bauplätzen wegräumen. L: [x, z, Radius]
   roden(L) {
@@ -188,7 +189,7 @@ export class Berg {
   }
   // Mischung der Untergründe an einer Stelle: Haftung und stärkste Lage
   boden(x, z) { const { nx, nz, W } = this, i = clamp(Math.round((x + this.hx) / C), 0, nx - 1), j = clamp(Math.round((z - this.z0) / C), 0, nz - 1), o = (j * nx + i) * 8; let g = 0, s = 0, b = 0; for (let k = 0; k < 8; k++) { g += W[o + k] * GRIP[k]; s += W[o + k]; if (W[o + k] > W[o + b]) b = k; } return { grip: g / (s || 1), lage: b }; }
-  frei(x, z, m = 0) { const [bd, b] = this.bachAbstand(x, z); if (b && Math.abs(bd) < this.bw(b, x) + 1.5 + m) return false; for (const q of this.bruecken) if (Math.hypot(x - q.x, z - q.z) < q.hl + 11) return false; return Math.hypot(x, z) > 17 + m && Math.hypot(x, z - this.L) > 14 + m; }
+  frei(x, z, m = 0) { const [bd, b] = this.bachAbstand(x, z); if (b && Math.abs(bd) < this.bw(b, x) + 1.5 + m) return false; for (const q of this.bruecken) if (Math.hypot(x - q.x, z - q.z) < q.hl + 11) return false; if (this.steineDa) for (const q of this.schanzen) { const a = (x - q.x) * q.tx + (z - q.z) * q.tz, l = (x - q.x) * q.nx + (z - q.z) * q.nz; if (Math.abs(a) < 7 + m && l > q.K - 58 - m && l < q.F + 34 + m) return false; } return Math.hypot(x, z) > 17 + m && Math.hypot(x, z - this.L) > 14 + m; }
   hindernisse(r) {
     const { N, L, W, nx, felsen } = this, d = this.def; this.baeume = []; this.steine = []; this.bk = new Map(); this.sk = new Map();
     const nah = (x, z, R) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.bk.get(key(x + i * 8, z + j * 8)) || []) if (Math.hypot(t.x - x, t.z - z) < R) return true; return false; };

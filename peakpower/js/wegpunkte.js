@@ -5,6 +5,7 @@ export function wegpunkte(b) {
   for (const q of b.punkte || []) neu(q.n, 'punkt', q.x, q.z);
   if (!gross) { neu(b.teil > 1 ? 'Zwischenzeit ' + (b.teil - 1) : 'Start', 'start', b.start.x, b.start.z); neu(b.torName || 'Gipfel', 'gipfel', b.gipfel.x, b.gipfel.z); for (const l of b.lader) neu('Ladestation', 'lade', l.x, l.z); }
   for (const q of b.bruecken) neu('Brücke', 'bau', q.x, q.z, q.y);
+  for (const q of b.schanzen || []) neu('Sprungschanze', 'fels', q.x + q.nx * q.K, q.z + q.nz * q.K);
   if (p) {
     for (const q of p.huetten) neu(q.v === 1 ? 'Heustadel' : 'Berghütte', 'bau', q.x, q.z);
     for (const l of p.lifte) { const s = l.st, a = s[0], e = s[s.length - 1]; neu(a.y < e.y ? 'Talstation' : 'Bergstation', 'bau', a.x, a.z); neu(a.y < e.y ? 'Bergstation' : 'Talstation', 'bau', e.x, e.z); }

@@ -1,6 +1,7 @@
 // Bergregion: ein großes, zusammenhängendes Gelände. Es ist vorab ausgearbeitet (werkzeuge/region/) und wird hier nur entpackt.
 // Gleiche Schnittstelle wie Berg, dazu Bäche als freie Linien, ein See und eine Liste von Zielen. Ohne Grafik, läuft auch in Node.
 import { Leben } from './leben.js';
+import { schanzenBauen, schanzenPlanen } from './schanzen.js';
 import { Berg, C, clamp, key, mix, rand, rauschen, ss } from './berg.js';
 export const RW = 1393, RHX = 1044, RS = 2088;          // Rasterpunkte je Seite, halbe Breite, Tiefe
 export const REGION = { id: 'region', name: 'Silberkamm', info: 'Offene Bergregion, zwei mal zwei Kilometer, ohne Zeitdruck. Fünf Gipfel, ein Bergsee und ein Gletscher. Fahr, wohin du willst.', schnee: 0.7, wald: [0.05, 0.58], dichte: 1, rau: 0.8, himmel: 'klar', sonne: [118, 29], basis: 910 };
@@ -25,6 +26,7 @@ export class Region extends Berg {
     { const F = await felder(J.st, J.ns, 6); for (let i = 0; i < J.ns; i++) this.stein({ x: F[0][i] / 30 - RHX, z: F[1][i] / 30, y: (F[2][i] - 2000) / 100 + this.gehoben(F[0][i] / 30 - RHX, F[1][i] / 30), s: F[3][i] / 1000, a: F[4][i] / 10000, k: F[5][i] }); } this.hub = null; this.quellen(); await fort(0.85);
     // Hütten, Zäune, Tiere und Wanderer: Plan liegt fertig in assets/region_leben.json (werkzeuge/region/leben.mjs)
     if (J.leben) { this.roden(J.leben.rode); this.leben = new Leben(this, J.leben.plan); }
+    this.schanzen = []; if (!this.strasse) this.roden(schanzenBauen(this, schanzenPlanen(this, 3, 160)));
     this.schatten = new Float32Array(nn); this.baumSchatten();
   }
   grund() { // was Bau und Spiel gemeinsam brauchen
