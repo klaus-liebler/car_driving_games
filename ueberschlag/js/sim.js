@@ -184,6 +184,9 @@ export class World {
   }
 }
 
+// Radstand von der Mitte aus: seitlich, längs
+const SPUR = 0.85, ACHSE = 1.25;
+
 export class Car {
   constructor(world, spec) {
     this.w = world; this.spec = spec; this.sf = {}; this.events = [];
@@ -200,7 +203,7 @@ export class Car {
   place(p, f, u, speed) {
     this.p = [...p]; this.f = [...f]; this.u = [...u]; this.v = V.mul(f, speed);
     this.om = [0, 0, 0]; this.steer = 0; this.N = GRAV; this.ground = true; this.air = 0; this.cur = -1; this.slip = 0;
-    this.crash = 0; this.spin = 0; this.kerb = 0; this.onRoad = true; this.n = [...u]; this.missed = 0; this.throttle = 0; this.brake = 0;
+    this.crash = 0; this.spin = 0; this.kerb = 0; this.onRoad = true; this.n = [...u]; this.missed = 0; this.throttle = 0; this.brake = 0; this.kipp = 0; this.kippV = 0; this.kippR = null; this.sturz = false;
     this.gateSide = this.gateDot();
   }
   get speed() { return V.len(this.v); }
@@ -294,7 +297,7 @@ export class Car {
       let f = V.norm(V.mad(s.f, n, -V.dot(s.f, n))), r = V.cross(f, n);
       let vf = V.dot(s.v, f), vr = V.dot(s.v, r);
       const N = Math.max(0, Math.min(s.N, GRAV * 4.5));
-      const mu = sp.grip * (s.onRoad ? 1 : 0.55) * (inp.hand ? 0.5 : 1), lim = mu * N;
+      const mu = sp.grip * (s.onRoad ? 1 : 0.55) * (inp.hand ? 0.5 : 1), lim = mu * N * Math.max(0, 1 - s.kipp * 2.5);
       // Lenken: höchstens so stark, wie die Haftung trägt
       const av = Math.abs(vf);
       let yaw = -s.steer * Math.min(av * 0.13 * sp.turn, lim * (inp.hand ? 2.1 : 1.1) / Math.max(av, 4)) * Math.sign(vf || 1);
@@ -319,20 +322,21 @@ export class Car {
       s.v = V.mad(s.v, r, dv);
       s.slip += (Math.max(0, Math.abs(vr) - lim * dt) - s.slip) * 0.1;
       s.om = V.mul(n, yaw);
-      const ou = s.u, ang = Math.acos(Math.max(-1, Math.min(1, V.dot(ou, n))));
+      if (s.kipp) { const q = V.cross(n, s.kippR); s.v = V.mad(s.v, s.kippR, GRAV * Math.sin(s.kipp) * dt); s.kippN = V.rot(n, V.norm(q), s.kipp); }
+      const ou = s.u, zu = s.kipp ? s.kippN : n, ang = Math.acos(Math.max(-1, Math.min(1, V.dot(ou, zu))));
       if (ang > 1e-5) {
-        const ax = V.norm(V.cross(ou, n)), st = Math.min(ang, 9 * dt);
+        const ax = V.norm(V.cross(ou, zu)), st = Math.min(ang, 9 * dt);
         s.u = V.rot(ou, ax, st);
         if (st < 9 * dt) s.om = V.mad(s.om, ax, st / dt);
-      } else s.u = [...n];
+      } else s.u = [...zu];
       s.f = V.norm(V.mad(f, s.u, -V.dot(f, s.u)));
     } else {
       s.air += dt; s.slip = 0;
       // In der Luft: Nase folgt sanft der Flugbahn, Lenken dreht leicht nach
       const pitchRoll = V.mad(s.om, s.u, -V.dot(s.om, s.u));
-      s.om = V.mad(V.mul(pitchRoll, 1 - 1.6 * dt), s.u, V.dot(s.om, s.u) * (1 - 1.2 * dt) - s.steer * 1.2 * dt);
+      s.om = V.mad(V.mul(pitchRoll, s.sturz ? 1 : 1 - 1.6 * dt), s.u, V.dot(s.om, s.u) * (1 - 1.2 * dt) - s.steer * 1.2 * dt);
       s.turnBody(s.om, dt);
-      if (s.u[1] > 0.2 && s.speed > 6) {
+      if (s.u[1] > 0.2 && s.speed > 6 && !s.sturz) {
         const dir = V.norm(s.v), k = V.cross(s.f, dir), up = V.cross(s.u, [0, 1, 0]);
         s.turnBody(V.add(V.mul(V.mad(k, s.u, -V.dot(k, s.u)), 1.6), V.mul(s.f, V.dot(up, s.f) * 2)), dt);
       }
@@ -365,14 +369,18 @@ export class Car {
       }
       s.N += (Math.max(0, -vn / dt) - s.N) * 0.2;
       if (wasAir) s.N = GRAV;
-      s.ground = true; s.air = 0; s.n = sf.n; s.onRoad = sf.road; s.cur = sf.piece;
+      s.ground = true; s.air = 0; s.sturz = false; s.n = sf.n; s.onRoad = sf.road; s.cur = sf.piece;
       // Räder einer Seite auf dem Curb: nur Rückmeldung (Bild, Ton), die Haftung bleibt
       s.kerb = sf.road && sf.st.kerb && Math.abs(sf.d) + 0.95 > sf.edge ? Math.sign(sf.d) : 0;
+      s.kante(sf, dt);
       if (sf.tunnel && Math.abs(sf.d) > sf.w - 1.3) {
         const q = Math.sign(sf.d); s.p = V.mad(s.p, sf.r, -(sf.d - q * (sf.w - 1.3)));
         const o = V.dot(s.v, sf.r); if (o * q > 0) { s.v = V.mad(s.v, sf.r, -o * 1.2); s.v = V.mul(s.v, 0.985); if (Math.abs(o) > 3) s.events.push({ k: 'bump' }); }
       }
-    } else if (s.ground) { s.ground = false; s.air = dt; s.kerb = 0; }
+    } else if (s.ground) {
+      s.ground = false; s.air = dt; s.kerb = 0;
+      if (s.kipp) { s.sturz = true; s.om = V.mul(V.norm(V.cross(s.n, s.kippR)), 2.6); s.kipp = s.kippV = 0; } // über die Kante: weiter überrollen
+    }
 
     const o = w.obstacle(s.p);
     if (o) {
@@ -389,6 +397,22 @@ export class Car {
     const m = GRID * CELL + 90;
     if (s.p[0] < -106 || s.p[2] < -106 || s.p[0] > m || s.p[2] > m || s.p[1] < -20) return s.respawn(false);
     s.checkGates();
+  }
+  // Brückenkante: Hängen beide Räder einer Seite (oder Achse) über dem Rand, trägt sie nichts mehr und das Auto kippt nach außen.
+  // Wer früh gegenlenkt und die Räder zurück auf die Fahrbahn bringt, fängt es ab.
+  kante(sf, dt) {
+    let frei = false;
+    if (sf.road && !sf.tunnel && sf.n[1] > 0.6 && Math.abs(sf.d) + SPUR + ACHSE > sf.w) {
+      const q = Math.sign(sf.d), r = V.cross(this.f, sf.n), leer = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => {
+        const o = V.add(V.mul(this.f, a * ACHSE), V.mul(r, b * SPUR)); if ((sf.d + V.dot(o, sf.r)) * q < sf.w) return false;
+        const t = this.w.surface(V.mad(V.add(this.p, o), sf.n, 0.3), sf.piece, this.tast ||= {}); return !(t.hit && t.h < 0.9);
+      });
+      frei = leer[0] && leer[2] || leer[1] && leer[3] || leer[0] && leer[1] || leer[2] && leer[3];
+      if (frei && this.halt) { const o = V.dot(this.v, sf.r) * q; if (o > -1.5) this.v = V.mad(this.v, sf.r, -(o + 1.5) * q * Math.min(1, 14 * dt)); frei = false; } // Kindermodus: sanft zurück auf die Fahrbahn
+      if (frei) { if (!this.kipp) this.events.push({ k: 'kippt' }); this.kippR = V.mul(sf.r, q); }
+    }
+    if (frei) { this.kippV = Math.min(3.2, this.kippV + 7.5 * dt); this.kipp = Math.min(1.1, this.kipp + this.kippV * dt); }
+    else if (this.kipp) { this.kippV = 0; this.kipp = Math.max(0, this.kipp - 2.2 * dt); }
   }
   turnBody(om, dt) {
     const a = V.len(om); if (a < 1e-6) return;
@@ -433,7 +457,7 @@ export class Bot {
 // Am Fahrbahnrand und vor Stunts hilft sie beim Lenken etwas mehr mit.
 export class Helper extends Bot {
   constructor(car) {
-    super(car, 0.68); const w = car.w, r = w.route, n = r.P.length, T = i => TYPES[w.track.pieces[w.trace.legs[r.leg[i]].i].t], need = new Array(n).fill(0);
+    super(car, 0.68); car.halt = true; const w = car.w, r = w.route, n = r.P.length, T = i => TYPES[w.track.pieces[w.trace.legs[r.leg[i]].i].t], need = new Array(n).fill(0);
     // Gemütliches Höchsttempo, aber immer genug Anlauf für Looping, Schraube und Sprung
     for (let pass = 0; pass < (r.loop ? 2 : 1); pass++) for (let i = n - 1; i >= 0; i--) { const j = i + 1 < n ? i + 1 : r.loop && pass ? 0 : -1; const back = j < 0 ? 0 : Math.sqrt(Math.max(0, need[j] ** 2 - 2 * 5 * Math.max(0.1, j ? r.s[j] - r.s[i] : 0.1))); need[i] = Math.max(T(i).vmin ? T(i).v : 0, back); }
     this.prof = this.prof.map((v, i) => Math.min(v, Math.max(27, need[i]))); this.need = need; this.off = 0; this.help = 0; this.grace = 0;

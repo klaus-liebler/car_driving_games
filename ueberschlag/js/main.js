@@ -48,7 +48,7 @@ class View {
     this.kb ||= [0, 0]; [1, -1].forEach((q, i) => { this.kb[i] += ((c.kerb === q ? KERB_H * 0.8 : 0) - this.kb[i]) * Math.min(1, dt * 22); });
     const rat = c.kerb && v > 2 ? (Math.random() - 0.5) * Math.min(1, v / 15) : 0;
     d.body.rotation.z += (this.kb[0] - this.kb[1]) / 1.9 + rat * 0.008; d.body.position.y += (this.kb[0] + this.kb[1]) / 2 + rat * 0.014; this.rat = rat;
-    this.rot += v / d.r * dt; for (const w of d.wheels) { w.h.position.y = d.r + this.kb[w.h.position.x < 0 ? 0 : 1] * (1 + rat * 0.5); w.s.rotation.x = this.rot; if (w.front) w.h.rotation.y = -c.steer * 0.42; }
+    this.rot += v / d.r * dt; for (const w of d.wheels) { w.h.position.y = d.r + this.kb[w.h.position.x < 0 ? 0 : 1] * (1 + rat * 0.5); w.s.rotation.x = this.rot; if (w.front) w.h.rotation.y = -c.steer * (d.lenk || 0.42); }
     d.rear.emissiveIntensity = c.brake ? 7 : 1.2;
   }
   remove() { this.cp?.dispose(); stage.scene.remove(this.g); this.g.traverse(o => { if (!o.userData.keep) o.geometry?.dispose(); o.material?.dispose(); }); }
@@ -146,6 +146,7 @@ function handle(c) {
     if (e.k === 'crash') { snd.hit(2600, 0.9, 0.9); say({ dach: 'Aufs Dach!', hart: 'Zu hart gelandet!', wand: 'Volltreffer!', hindernis: 'Volltreffer!' }[e.why], 1.6, 'bad'); for (let i = 0; i < 26; i++) FX.puff(V.add(c.p, [0, 0.7, 0]), [(Math.random() - 0.5) * 16, Math.random() * 11, (Math.random() - 0.5) * 16], 0.8, 0.16, 0, [1, 0.75, 0.3], 1, 16); }
     if (e.k === 'land') { snd.hit(420, 0.25, Math.min(0.7, e.v / 22)); if (e.air > 0.9) say(`${e.air.toFixed(1).replace('.', ',')} s in der Luft`, 1.5); }
     if (e.k === 'bump') snd.hit(700, 0.15, 0.35);
+    if (e.k === 'kippt') { snd.hit(320, 0.3, 0.5); say('Rad über der Kante!', 0.9, 'bad'); }
     if (e.k === 'stunt') { say(e.t === 'loop' ? 'Looping!' : 'Schraube!', 1.3); snd.jingle([12, 16, 19]); }
     if (e.k === 'lap') { say(`Runde ${fmt(e.t)}`, 2); snd.jingle([7, 12]); }
     if (e.k === 'respawn') { meV.b = null; camTrail = {}; if (helper) { helper.seek(); me.time -= 2; me.penalty = 0; toast('Weiter geht’s!'); } else toast('Zurück auf die Strecke, 2 Sekunden Strafe.'); }
