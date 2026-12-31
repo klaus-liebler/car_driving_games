@@ -69,23 +69,68 @@ function meshCar(spec, D, M, ghost) {
   const tyre = yg ? P(0xb0b0b0, .85, 0, { map: T('reifen'), normalMap: T('reifen_n') }) : id === 'kiesel' ? P(0x55524e, .85, 0, { map: T('kiesel_rad') }) : P(0xb8b4ae, .9, 0, { map: T('brocken_rad'), normalMap: T('brocken_rad_n') });
   const glow = P(0x5a0508, .4, 0, { emissive: 0xff1a1a, emissiveIntensity: 1.2 }), inner = P(0xffffff, yg ? .42 : .55, yg ? .35 : .25, { map: T((yg ? 'donnerkeil' : id) + '_t') });
   if (id === 'donnerkeil' && !ghost) { inner.emissive.set(0xffffff); inner.emissiveMap = T('donnerkeil_l'); inner.emissiveIntensity = 1.2; }
-  const mats = { paint: P(spec.color, id === 'brocken' ? .45 : .28, .4, { map: id === 'kiesel' ? T('kiesel_ao') : id === 'brocken' ? T('brocken_lack') : null, clearcoat: 1, clearcoatRoughness: .06 }), tex: inner, tyre, glass: P(0x0b1014, .03, 0, { transparent: true, opacity: .68, clearcoat: 1 }), panel: P(0x2b3436, .34, .75), rear: glow, front: P(0x222222, .4, 0, { emissive: 0xdfeaff, emissiveIntensity: 4 }) };
-  const put = (k, p) => { const m = k.split('.')[1], o = new THREE.Mesh(D.geo[k], mats[m]); o.castShadow = !ghost && m !== 'glass'; o.receiveShadow = !ghost; o.userData.keep = true; p.add(o); return o; };
+  const mats = { paint: P(spec.color, id === 'brocken' ? .45 : .28, .4, { map: id === 'kiesel' ? T('kiesel_ao') : id === 'brocken' ? T('brocken_lack') : null, clearcoat: 1, clearcoatRoughness: .06 }), tex: inner, tyre, glass: P(0x0b1014, .03, 0, { transparent: true, opacity: .68, clearcoat: 1 }), panel: P(0x2b3436, .34, .75), felge: P(0xffffff, .38, .6, { map: inner.map }), rear: glow, front: P(0x222222, .4, 0, { emissive: 0xdfeaff, emissiveIntensity: 4 }) };
+  mats.felge.color.setScalar(3); // die Vorlage ist fast schwarz
+  const put = (k, p) => { const m = yg && k === 'wheel.tex' ? 'felge' : k.split('.')[1], o = new THREE.Mesh(D.geo[k], mats[m]); o.castShadow = !ghost && m !== 'glass'; o.receiveShadow = !ghost; o.userData.keep = true; p.add(o); return o; };
+  // Zitteraal: Die Vorlage hat geschlossene Flanken. Radausschnitte aus dem Blech schneiden, innen ein dunkler Kasten, außen eine Kante
+  if (id === 'zitteraal') {
+    const R = .385, C = [D.wheels.WheelFrontL, D.wheels.WheelRearL], cut = m => { m.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOrt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOrt = position;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOrt;').replace('void main() {', `void main() {\nif (abs(vOrt.x) > .5 && (${C.map(c => `length(vOrt.yz - vec2(${c[1].toFixed(4)}, ${c[2].toFixed(4)})) < ${R}`).join(' || ')})) discard;`); }; m.customProgramCacheKey = () => 'radausschnitt'; };
+    cut(mats.paint); cut(mats.panel);
+    const innen = P(0x07080a, .95), kante = P(0x1d2326, .4, .6);
+    for (const [i, c] of C.entries()) for (const u of [-1, 1]) { const [kasten, leiste] = (D.radhaus ||= [])[i * 2 + (u > 0)] ||= radhaus(D, c, R, u); for (const [q, m] of [[kasten, innen], [leiste, kante]]) { const o = new THREE.Mesh(q, m); o.userData.keep = true; o.receiveShadow = !ghost; body.add(o); } }
+  }
   const shell = []; for (const k in D.geo) if (k.startsWith('body.')) shell.push(put(k, body));
-  const lamp = (w, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), m); o.position.set(x, y, z); body.add(o); shell.push(o); };
-  for (const q of [-1, 1]) for (const [w, h, m, x, y, z] of LAMPEN[id] || []) lamp(w, h, mats[m], q * x, y, D['l' + m] ??= tiefe(D, x, y, z));
+  for (const [i, [w, h, m, x, y, q]] of (LAMPEN[id] || []).entries()) for (const u of [-1, 1]) {
+    const [z, dreh] = (D.lampen ||= [])[i] ||= sitz(D, x, y, w, q), o = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), mats[m]);
+    o.position.set(u * x, y, z - .012 * q); o.rotation.y = u * dreh; body.add(o); shell.push(o);
+  }
   const wheels = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'].map(n => {
-    const c = D.wheels[n], h = new THREE.Group(), s = new THREE.Group(), a = new THREE.Group(); h.position.set(...c); a.rotation.y = c[0] > 0 ? 0 : Math.PI; h.add(s); s.add(a);
+    const c = D.wheels[n], h = new THREE.Group(), s = new THREE.Group(), a = new THREE.Group(); h.position.set(...c); a.rotation.y = (c[0] > 0) === (id !== 'kiesel') ? Math.PI : 0; h.add(s); s.add(a);
     for (const k in D.geo) if (k.startsWith('wheel.')) put(k, a); g.add(h); return { h, s, front: n.includes('Front') };
   });
   // Haube und Kabinenmaß für den Blick aus dem Cockpit
   const S = SHAPES[id], st = dense(S.body, 5), zc = S.cab[S.cab.length - 1][0], at = z => { let i = 1; while (i < st.length - 1 && st[i][0] < z) i++; const a = st[i - 1], b = st[i], t = (z - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * t); };
   const hood = new THREE.Mesh(loft([at(zc - .02), ...st.filter(r => r[0] > zc)].map(bodyRing)), M({ color: spec.color, metalness: .35, roughness: .32, clearcoat: 1 })); hood.visible = false; body.add(hood);
-  g.userData = { body, wheels, r: D.r, rear: glow, shell, hood, base: Math.min(...S.cab.map(c => at(c[0])[3])) - .02 }; return g;
+  g.userData = { body, wheels, r: D.r, rear: glow, shell, hood, lenk: yg ? .3 : .42, base: Math.min(...S.cab.map(c => at(c[0])[3])) - .02 }; return g;
 }
-// Leuchten: Breite, Höhe, Art, x, y, Seite (1 vorn, -1 hinten). Die Tiefe folgt der Karosserie
-const LAMPEN = { kiesel: [[.16, .06, 'rear', .42, .86, -1], [.1, .07, 'front', .38, .98, 1]], brocken: [[.05, .2, 'rear', .66, 1.62, -1], [.12, .07, 'front', .5, 1.52, 1]], donnerkeil: [[.26, .035, 'rear', .72, .84, -1], [.2, .03, 'front', .7, .68, 1]] };
-const tiefe = (D, x, y, q) => { let z = 0; for (const k in D.geo) if (k.startsWith('body.')) { const a = D.geo[k].attributes.position.array; for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - x - .05) < .07 && Math.abs(a[i + 1] - y) < .07) z = Math.max(z, a[i + 2] * q); } return ((z || 1.5) - .03) * q; };
+// Leuchten: Breite, Höhe, Art, x, y, Seite (1 vorn, -1 hinten). Tiefe und Schräge kommen aus der Karosserie, x und y müssen auf ihr liegen
+const LAMPEN = { kiesel: [[.07, .05, 'rear', .2, .76, -1], [.12, .05, 'front', .28, .95, 1]], brocken: [[.07, .18, 'rear', .41, 1.6, -1], [.12, .07, 'front', .37, 1.5, 1]], donnerkeil: [[.26, .035, 'rear', .72, .84, -1], [.2, .03, 'front', .7, .68, 1]] };
+// äußerster Treffer eines Strahls längs der Fahrzeugachse
+function treffer(D, x, y, q) {
+  let best = null; for (const k in D.geo) if (k.startsWith('body.')) {
+    const p = D.geo[k].attributes.position.array, ix = D.geo[k].index.array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, bx = p[b] - p[a], by = p[b + 1] - p[a + 1], cx = p[c] - p[a], cy = p[c + 1] - p[a + 1], e = bx * cy - cx * by; if (Math.abs(e) < 1e-9) continue;
+      const dx = x - p[a], dy = y - p[a + 1], u = (dx * cy - cx * dy) / e, v = (bx * dy - dx * by) / e; if (u < 0 || v < 0 || u + v > 1) continue;
+      const z = p[a + 2] + u * (p[b + 2] - p[a + 2]) + v * (p[c + 2] - p[a + 2]); if (best === null || z * q > best * q) best = z;
+    }
+  }
+  return best;
+}
+// Radkasten und Kante, folgen der Flanke rund um das Rad c
+function radhaus(D, c, R, u) {
+  const n = 28, pos = [], ix = [], rand = [];
+  for (let i = 0; i <= n; i++) {
+    const w = -.32 + (Math.PI + .64) * i / n, y = c[1] + Math.sin(w) * R, z = c[2] + Math.cos(w) * R, x = flanke(D, c[1] + Math.sin(w) * (R + .012), c[2] + Math.cos(w) * (R + .012));
+    if (x === null) continue;
+    const k = pos.length / 3; pos.push(u * .5, y, z, u * (x - .004), y, z, u * .5, c[1], c[2]); rand.push(new THREE.Vector3(u * (x + .002), y, z)); if (rand.length > 1) ix.push(k - 3, k - 2, k, k, k - 2, k + 1, k - 3, k, k - 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
+  return [g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rand), 60, .016, 6)];
+}
+// äußerstes x der Karosserie auf Höhe y, z
+function flanke(D, y, z) {
+  let best = null; for (const k of ['body.paint', 'body.panel']) {
+    const p = D.geo[k].attributes.position.array, ix = D.geo[k].index.array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3, by = p[b + 1] - p[a + 1], bz = p[b + 2] - p[a + 2], cy = p[c + 1] - p[a + 1], cz = p[c + 2] - p[a + 2], e = by * cz - cy * bz; if (Math.abs(e) < 1e-9) continue;
+      const dy = y - p[a + 1], dz = z - p[a + 2], u = (dy * cz - cy * dz) / e, v = (by * dz - dy * bz) / e; if (u < 0 || v < 0 || u + v > 1) continue;
+      const x = p[a] + u * (p[b] - p[a]) + v * (p[c] - p[a]); if (x > .5 && (best === null || x > best)) best = x;
+    }
+  }
+  return best;
+}
+const sitz = (D, x, y, w, q) => { const i = treffer(D, x - w / 2, y, q), a = treffer(D, x + w / 2, y, q); if (i === null || a === null) console.warn('Leuchte neben der Karosserie', x, y); return [((i ?? a ?? q * 1.5) + (a ?? i ?? q * 1.5)) / 2, -Math.atan2((a ?? 0) - (i ?? 0), w)]; };
 
 export function buildCar(spec, ghost) {
   const S = SHAPES[spec.id], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
