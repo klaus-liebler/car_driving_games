@@ -1,7 +1,7 @@
 // Bergregion: ein großes, zusammenhängendes Gelände. Es ist vorab ausgearbeitet (werkzeuge/region/) und wird hier nur entpackt.
 // Gleiche Schnittstelle wie Berg, dazu Bäche als freie Linien, ein See und eine Liste von Zielen. Ohne Grafik, läuft auch in Node.
 import { Leben } from './leben.js';
-import { Berg, C, clamp, key, mix, rauschen, ss } from './berg.js';
+import { Berg, C, clamp, key, mix, rand, rauschen, ss } from './berg.js';
 export const RW = 1393, RHX = 1044, RS = 2088;          // Rasterpunkte je Seite, halbe Breite, Tiefe
 export const REGION = { id: 'region', name: 'Silberkamm', info: 'Offene Bergregion, zwei mal zwei Kilometer, ohne Zeitdruck. Fünf Gipfel, ein Bergsee und ein Gletscher. Fahr, wohin du willst.', schnee: 0.7, wald: [0.05, 0.58], dichte: 1, rau: 0.8, himmel: 'klar', sonne: [118, 29], basis: 910 };
 const Z8 = 8, bz = (x, z) => Math.floor((x + RHX) / Z8) + 300 * Math.floor(z / Z8);
@@ -22,7 +22,7 @@ export class Region extends Berg {
     { const l = J.baeche.reduce((a, b) => a + b, 0), F = await felder(J.b, l, 5); let o = 0; this.baeche = J.baeche.map((k, nr) => { const P = new Float32Array(k * 5); for (let i = 0; i < k; i++, o++) { P[i * 5] = F[0][o] / 28 - 1100; P[i * 5 + 1] = F[1][o] / 25 - 300; P[i * 5 + 2] = (F[2][o] - 2000) / 120; P[i * 5 + 3] = F[3][o] / 1000; P[i * 5 + 4] = F[4][o] / 1000; } return { k: nr, n: k, P, tief: nr === 0 }; }); this.ordne(); const alt = this.H.slice(); this.ufern(this.wasserZellen()); this.hub = alt; }
     this.baeume = []; this.bk = new Map(); this.steine = []; this.sk = new Map();
     { const F = await felder(J.t, J.nt, 6); for (let i = 0; i < J.nt; i++) { const x = F[0][i] / 30 - RHX, z = F[1][i] / 30, s = F[2][i] / 1000, q = { x, z, y: this.hoehe(x, z) - 0.15, s, a: F[3][i] / 10000, f: F[4][i] / 65535, art: F[5][i], r: 0.04 + 0.15 * s, h: 14 * s }, k = key(x, z), l = this.bk.get(k); this.baeume.push(q); l ? l.push(q) : this.bk.set(k, [q]); } } await fort(0.75);
-    { const F = await felder(J.st, J.ns, 6); for (let i = 0; i < J.ns; i++) this.stein({ x: F[0][i] / 30 - RHX, z: F[1][i] / 30, y: (F[2][i] - 2000) / 100 + this.gehoben(F[0][i] / 30 - RHX, F[1][i] / 30), s: F[3][i] / 1000, a: F[4][i] / 10000, k: F[5][i] }); } this.hub = null; await fort(0.85);
+    { const F = await felder(J.st, J.ns, 6); for (let i = 0; i < J.ns; i++) this.stein({ x: F[0][i] / 30 - RHX, z: F[1][i] / 30, y: (F[2][i] - 2000) / 100 + this.gehoben(F[0][i] / 30 - RHX, F[1][i] / 30), s: F[3][i] / 1000, a: F[4][i] / 10000, k: F[5][i] }); } this.hub = null; this.quellen(); await fort(0.85);
     // Hütten, Zäune, Tiere und Wanderer: Plan liegt fertig in assets/region_leben.json (werkzeuge/region/leben.mjs)
     if (J.leben) { this.roden(J.leben.rode); this.leben = new Leben(this, J.leben.plan); }
     this.schatten = new Float32Array(nn); this.baumSchatten();
@@ -31,6 +31,11 @@ export class Region extends Berg {
     const d = this.def = REGION; this.region = true; this.nx = this.nz = RW; this.hx = RHX; this.z0 = 0; this.Z1 = RS; this.L = RS; this.N = rauschen(77); const a = d.sonne[0] * Math.PI / 180, e = d.sonne[1] * Math.PI / 180; this.sun = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
   }
   stein(q) { const f = this.felsen[q.k], s = q.s, R = Math.max(f.hx, f.hz) * s; Object.assign(q, { c: Math.cos(q.a), si: Math.sin(q.a), R, H: f.H * s, tex: f.tex }); this.steine.push(q); const n = Math.ceil(R / 8); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const k = key(q.x + i * 8, q.z + j * 8), l = this.sk.get(k); l ? l.push(q) : this.sk.set(k, [q]); } }
+  // Bäche entspringen zwischen Felsblöcken statt mitten in der Wiese
+  quellen() {
+    const r = rand(4711), F = this.felsen, art = F.map((f, i) => f.tex === 'moos' || f.tex === 'grau' ? i : -1).filter(i => i >= 0);
+    for (const b of this.baeche) { const P = b.P, w = P[3], l = Math.hypot(P[15] - P[0], P[16] - P[1]) || 1, rx = (P[0] - P[15]) / l, rz = (P[1] - P[16]) / l; for (let n = 0; n < 11; n++) { const e = (n / 10 - 0.5) * 3.7, c = Math.cos(e), s = Math.sin(e), R = w * (1.0 + 0.3 * r()) + (n % 2 ? 0.9 : 0.1), x = P[0] + (rx * c - rz * s) * R, z = P[1] + (rx * s + rz * c) * R, k = art[Math.floor(r() * art.length)], f = F[k], g = (0.75 + 0.75 * r()) * (0.7 + w * 0.22) * (n % 2 ? 1.1 : 0.8) / Math.max(f.hx, f.hz); this.stein({ x, z, y: Math.max(this.hoehe(x, z), P[2] - 0.7) - f.H * g * 0.3, s: g, a: r() * 6.283, k }); } }
+  }
   // Bachpunkte in 8-m-Felder einsortieren. Bach: P = [x, z, Wasserstand, halbe Breite, Tiefe] je 1,5 m, bachab
   ordne() { this.bz = new Map(); for (const b of this.baeche) for (let i = 0; i < b.n - 1; i++) { const k = bz(b.P[i * 5], b.P[i * 5 + 1]); this.bz.has(k) ? this.bz.get(k).push(b, i) : this.bz.set(k, [b, i]); } }
   // Nächster Bach: {d: Abstand mit Seite, b, i: Stelle}

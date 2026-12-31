@@ -65,7 +65,7 @@ export class Auto {
       this.F = add(this.F, this.v, -(s.luft || 0.006) * v - 0.012); if (s.abtrieb) this.F = add(this.F, u, -ab); if (s.stabil && boden > 2 && !inp.hand && Math.abs(vf) > 3) { const soll = clamp(-vf * Math.tan(lw) * (1 + s.hinten) / (2 * s.l), -quer / Math.abs(vf), quer / Math.abs(vf)); this.T = add(this.T, u, clamp((soll - dot(this.om, u)) * s.stabil, -7, 7) * this.I[1]); } const d = boden ? 0.9 : 0.35; this.T = add(this.T, this.om, -d);
       if (!boden) { this.T = add(this.T, re, -(gas - br - rueck) * 0.9); this.T = add(this.T, u, -this.lenk * 0.8); if (u[1] < 0.45) this.T = add(this.T, f, this.lenk * 7); this.luftZ += H; } else this.luftZ = 0;
       this.v = add(this.v, this.F, H); const L = [dot(this.T, re) / this.I[0], dot(this.T, u) / this.I[1], dot(this.T, f) / this.I[2]]; this.om = add(add(add(this.om, re, L[0] * H), u, L[1] * H), f, L[2] * H); const w = len(this.om); if (w > 7) this.om = this.om.map(q => q * 7 / w);
-      this.p = add(this.p, this.v, H); this.f = norm(add(this.f, cross(this.om, this.f), H)); this.u = add(this.u, cross(this.om, this.u), H); this.u = norm(add(this.u, this.f, -dot(this.u, this.f))); this.anBoden = boden;
+      this.p = add(this.p, this.v, H); this.f = norm(add(this.f, cross(this.om, this.f), H)); this.u = add(this.u, cross(this.om, this.u), H); this.u = norm(add(this.u, this.f, -dot(this.u, this.f))); this.aufschlag(); this.anBoden = boden;
     }
     if (K) for (const q of [-1, 1]) { let n = 0, m = 0; for (const r of this.r) if (r.q === q && !r.leit && (r.boden || !this.anBoden)) { n++; m += r.vdreh; } const i = q > 0 ? 1 : 0; if (n) this.kv = m / n; this.kd[i] += (n ? m / n : 0) * DT / s.rad; for (const r of this.r) if (r.q === q) r.dreh = this.kd[i]; }
     this.weg += Math.abs(this.vf) * DT; this.energie(arbeit, br, vf); this.regeln();
@@ -96,6 +96,20 @@ export class Auto {
     if (K && this.dreht) { const st = clamp((dot(cross([this.u[0] * this.dreht, this.u[1] * this.dreht, this.u[2] * this.dreht], arm), d) - dot(cross(this.om, arm), d)) / H * 0.3 / nr, -6 / nr, 6 / nr); fl += st; this.lenkA = (this.lenkA || 0) + Math.abs(st * vl) * H * 0.25; }
     let fq = clamp(-vq / H * 0.36 / nr, -lim * 1.3, lim * 1.3); const g = Math.hypot(fl, fq); r.slip = 0; if (g > lim) { const k = lim * 0.94 / g; r.slip = clamp((Math.abs(fl) - lim) / (lim + 0.4), 0, 1.5); if (Math.abs(zug) > lim && !K) { fl = Math.sign(zug) * Math.min(Math.abs(fl), lim * 0.9); fq = clamp(fq, -lim * 0.42, lim * 0.42); } else { fl *= k; fq *= k; } this.rutsch = Math.max(this.rutsch, Math.abs(vq)); } if (bk && !hand && !zug && Math.abs(vl) > 0.8 && fl * vl < 0) this.reg += Math.min(Math.abs(fl), 5 / nr) * Math.abs(vl) * H;
     this.schlupf = Math.max(this.schlupf, r.slip); r.vdreh = vl + Math.sign(zug || (K ? fl : 1)) * r.slip * 5; r.dreh += r.vdreh * H / (r.leit ? s.rad : r.rad); r.w = w; this.kraft([d[0] * fl + q[0] * fq, d[1] * fl + q[1] * fq, d[2] * fl + q[2] * fq], arm);
+  }
+  // Harter Aufschlag nach einem Sturz: Karosserie und durchgeschlagene Räder dringen nicht in den Boden ein.
+  // Jeder Punkt, der unter das Gelände gerät, wird angehalten (Impuls samt Drehung) und herausgeschoben.
+  aufschlag() {
+    const s = this.s, b = this.b, p = this.p; if (p[1] - b.hoehe(p[0], p[2]) > s.l + s.hoch + 1.5) return; const L = s.l + (s.ue || 0.45), B = s.b * 0.9, T = s.hoch - 0.35, t0 = s.tiefer || 0, I = this.I;
+    const P = this.hartP ||= [...[-1, -0.5, 0, 0.5, 1].flatMap(z => [-B, 0, B].map(x => [x, -0.02 - t0, z * L, 0])), ...[-1, 0, 1].flatMap(z => [-B, B].map(x => [x, 0.55, z * L, 0])), ...[-0.55, 0, 0.45].flatMap(z => [-B * 0.8, B * 0.8].map(x => [x, T, z * L, 1])), ...this.r.filter(r => !r.leit).map(r => [r.lok[0], r.lok[1] + 0.12 + 0.12 - r.rad, r.lok[2], 2])];
+    const re = this.re(); let tief = 0, ny = null;
+    for (const l of P) {
+      if (l[3] === 1 && this.u[1] > 0.8) continue; const a = this.welt(l), x = p[0] + a[0], z = p[2] + a[2], pen = b.hoehe(x, z) - p[1] - a[1]; if (pen < 0.03) continue;
+      const e = 0.4, n = norm([b.hoehe(x - e, z) - b.hoehe(x + e, z), 2 * e, b.hoehe(x, z - e) - b.hoehe(x, z + e)]), q = pen * n[1]; if (q > tief) { tief = q; ny = n; }
+      const stoss = (r, j) => { this.v = add(this.v, r, j); const c = cross(a, r); this.om = add(add(add(this.om, re, dot(c, re) * j / I[0]), this.u, dot(c, this.u) * j / I[1]), this.f, dot(c, this.f) * j / I[2]); }, masse = r => { const c = cross(a, r); return 1 + dot(c, re) ** 2 / I[0] + dot(c, this.u) ** 2 / I[1] + dot(c, this.f) ** 2 / I[2]; };
+      const v = add(this.v, cross(this.om, a)), vn = dot(v, n); if (vn > -0.05) continue; if (vn < -2.5) this.schlag(-vn); const j = -vn * 1.08 / masse(n); stoss(n, j); const t = add(v, n, -vn), vt = len(t); if (l[3] !== 2 && vt > 0.05) { const h = [t[0] / vt, t[1] / vt, t[2] / vt]; stoss(h, -Math.min(0.35 * j, vt / masse(h))); }
+    }
+    if (tief > 0.05) this.p = add(p, ny, Math.min(0.07, (tief - 0.05) * 0.4));
   }
   // Karosserie gegen Gelände, Felsen und Bäume
   wanne() {

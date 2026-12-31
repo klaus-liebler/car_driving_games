@@ -4,13 +4,14 @@ export const C = 1.5, HX = 270, Z0 = -75;              // Rasterweite, halbe Bre
 import { glatt as ss, klemm as clamp, mix, rand } from '../../car_driving_common/js/mathe.js';
 export { ss, clamp, mix, rand };
 import { Leben, MENGE, planen } from './leben.js';
+import { talHoehe, taelerPlanen } from './taeler.js';
 export const LAGEN = ['wiese', 'wald', 'geroell', 'fels', 'schnee', 'eis', 'kies', 'schrofen'];
 export const GRIP = [0.95, 0.9, 0.8, 1.12, 0.62, 0.18, 0.78, 1.0];
 export const NAMEN = ['Wiese', 'Waldboden', 'Geröll', 'Fels', 'Firn', 'Blankeis', 'Kies', 'Schrofen'];
 
 // sonne: [Azimut gegen bergauf in Grad, Höhe in Grad]; schnee/wald: Anteil der Gesamthöhe
 export const BERGE = [
-  { id: 'alm', name: 'Almkogel', info: 'Wiesen, lichter Wald, zwei flache Bäche und eine erste Schlucht. Zum Einfahren.', seed: 11, len: 820, rise: 250, schnee: 0.93, wald: [0.1, 0.62], dichte: 0.75, rau: 0.7, himmel: 'wolken', sonne: [128, 48], baeche: [[0.17, 0], [0.42, 1], [0.7, 0]], spalten: 0, basis: 940 },
+  { id: 'alm', name: 'Almkogel', info: 'Wiesen, lichter Wald, zwei flache Bäche und eine erste Schlucht. Zum Einfahren.', seed: 11, len: 820, rise: 250, schnee: 0.93, wald: [0.1, 0.62], dichte: 0.75, rau: 0.7, himmel: 'wolken', sonne: [128, 48], baeche: [[0.17, 0], [0.42, 1], [0.7, 0, 1]], spalten: 0, basis: 940 },
   { id: 'schlucht', name: 'Rabenschlucht', info: 'Dichter Tannenwald und drei Schluchten. Ohne Brücke kommt hier niemand weiter.', seed: 23, len: 1080, rise: 410, schnee: 0.86, wald: [0.04, 0.72], dichte: 1.25, rau: 1, himmel: 'klar', sonne: [118, 29], baeche: [[0.13, 0], [0.29, 1], [0.5, 1], [0.7, 1]], spalten: 2, basis: 1120 },
   { id: 'eis', name: 'Firnhorn', info: 'Kurzer Wald, viel Geröll, dann ein langer Gletscher mit Spalten und Blankeis.', seed: 37, len: 1450, rise: 510, schnee: 0.5, wald: [0.02, 0.34], dichte: 0.9, rau: 1.05, himmel: 'abend', sonne: [122, 18.5], baeche: [[0.12, 1], [0.3, 0], [0.44, 1]], spalten: 9, basis: 1860 }
 ];
@@ -51,7 +52,7 @@ export class Berg {
     this.L = d.len; this.nx = Math.round(2 * this.hx / C) + 1; this.nz = Math.round((d.len + 95 - this.z0) / C) + 1; this.Z1 = this.z0 + (this.nz - 1) * C;
     this.sun = (() => { const a = d.sonne[0] * Math.PI / 180, e = d.sonne[1] * Math.PI / 180; return [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]; })();
     // Bachläufe: Höhenlinien des Hangs, leicht geneigt
-    this.baeche = d.baeche.map(([t, tief], i) => { const p = [r() * 6, r() * 6, r() * 6], dir = r() < 0.5 ? -1 : 1, A = 15 + r() * 12;
+    this.baeche = d.baeche.map(([t, tief, richtung], i) => { const p = [r() * 6, r() * 6, r() * 6], q = r() < 0.5 ? -1 : 1, dir = richtung || q, A = 15 + r() * 12;
       return { u: t * d.len, tief: !!tief, dir, zc: x => t * d.len + A * Math.sin(x / 95 + p[0]) + 9 * Math.sin(x / 41 + p[1]) + 3 * Math.sin(x / 17 + p[2]), w0: tief ? 5 + r() * 1.2 : 3.6 + r() * 1.6, tiefe: tief ? 2.3 : 0.38, i }; });
     const B = this.baeche;
     // Hangprofil entlang u: Flachstücke an Bächen, Start und Gipfel
@@ -60,7 +61,7 @@ export class Berg {
     let sum = 0; for (let u = 0; u < d.len; u++) sum += f(u); const k = d.rise / sum; this.steil = k;
     for (let i = 0; i < nP; i++) { P[i] = s; s += f(i - 80) * k; } const p0 = P[80]; for (let i = 0; i < nP; i++) P[i] -= p0;
     this.hoehen(seed); this.erosion(seed); this.schneiden(r); this.untergrund(); this.ebnen(); this.hindernisse(r);
-    this.weg = this.suche(); if (!this.weg) return; this.stationen(r); const { plan, rode } = planen(this, this.weg, MENGE(d.len), seed * 17 + 3); this.roden(rode); this.leben = new Leben(this, plan); this.licht(); for (const w of this.leben.W) this.leben.boden(w);
+    this.weg = this.suche(); if (!this.weg) return; taelerPlanen(this, seed); this.stationen(r); const { plan, rode } = planen(this, this.weg, MENGE(d.len), seed * 17 + 3); this.roden(rode); this.leben = new Leben(this, plan); this.licht(); for (const w of this.leben.W) this.leben.boden(w);
   }
   // Bäume und Steine auf Bauplätzen wegräumen. L: [x, z, Radius]
   roden(L) {
@@ -280,8 +281,9 @@ export class Berg {
     for (const p of W) { const b = this.brueckeBei(p[0], p[1], 9); if (b && Math.abs(b.a) < 9 && Math.abs(b.b) < b.q.hl + 7) { const k = 1 - ss(b.q.hl, b.q.hl + 9, Math.abs(b.b)); p[0] -= b.a * b.q.tx * k; p[1] -= b.a * b.q.tz * k; } } return W;
   }
   stationen() { this.lader = []; for (const t of this.L > 1000 ? [0.36, 0.68] : [0.52]) { let best = null, b = 1e9; for (const [x, z] of this.weg) { if (!this.frei(x, z, 6)) continue; const o = clamp(Math.round((z - this.z0) / C), 0, this.nz - 1) * this.nx + clamp(Math.round((x + this.hx) / C), 0, this.nx - 1), k = Math.abs(z / this.L - t) * 6 + this.tan[o] * 2; if (k < b) { b = k; best = [x, z]; } } if (best) this.lader.push({ x: best[0], z: best[1], y: this.hoehe(...best) }); } }
-  // Fernlandschaft um das Raster herum
-  fern(x, z) {
+  // Fernlandschaft um das Raster herum, mit den Tälern der Bäche
+  fern(x, z) { const h = this.fernRoh(x, z); return this.taeler ? talHoehe(this, x, z, h) : h; }
+  fernRoh(x, z) {
     const N = this.N, L = this.L, ax = Math.max(0, Math.abs(x) - 215), zz = clamp(z, -80, L), mass = this.profil(zz) + 38 * ss(0, 40, ax) * (z > 0 ? 1 : 0), dz = z < 0 ? -z : Math.max(0, z - L), e = Math.exp(-((ax / 330) ** 1.5) - (z > L ? (dz / 420) ** 1.3 : 0));
     const R = Math.hypot(ax, z < 0 ? dz : dz * 0.9), gr = N.grat(x / 1700 + 5, z / 1700 + 2, R > 2500 ? 4 : 6), sockel = -26 - 40 * ss(0, 500, dz) * (z < 0 ? 1 : 0);
     const kette = ss(420, 1900, R) * (gr * 1.05 + N.fbm(x / 2900 + 1, z / 2900, 3) * 0.9 - 0.26) * (z < -100 && Math.abs(x) < 900 ? mix(0.35, 1, ss(200, 900, Math.abs(x))) : 1) * 900;

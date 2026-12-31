@@ -10,6 +10,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { A } from './dateien.js';
 import { C, rand } from './berg.js';
 import { Kiesel, wasserMaterial, wasserNetze } from './wasser.js';
+import { Wasserfaelle, talNetze } from './wasserfall.js';
+import { talTuck } from './taeler.js';
 import { Wesen3D } from './wesen.js';
 import { Figuren3D } from './figuren.js';
 import { Bauten3D } from './gebaeude.js';
@@ -208,21 +210,22 @@ export class Welt {
   fern() {
     if (this.b.region) return this.fernKleid(this.ringe(), this.b.hx);
     const b = this.b, n = 300, G = 7600, mz = b.L / 2, g = new THREE.PlaneGeometry(2, 2, n, n); g.rotateX(-Math.PI / 2); g.deleteAttribute('uv'); const P = g.attributes.position, wz = v => Math.sign(v) * (Math.abs(v) * 0.14 + Math.abs(v) ** 2.4 * 0.86) * G;
-    for (let i = 0; i < P.count; i++) { const x = wz(P.getX(i)), z = wz(P.getZ(i)) + mz; let y = b.fern(x, z); const i1 = Math.min(b.hx - Math.abs(x), z - b.z0, b.Z1 - z); if (i1 > -2) y = i1 > 12 ? Math.min(y, b.hoehe(x, z) - 40) : Math.min(y, b.hoehe(x, z) - 1); P.setXYZ(i, x, y, z); }
-    this.fernKleid(g, mz);
+    for (let i = 0; i < P.count; i++) { const x = wz(P.getX(i)), z = wz(P.getZ(i)) + mz; let y = b.fern(x, z) - (b.taeler ? talTuck(b, x, z) : 0); const i1 = Math.min(b.hx - Math.abs(x), z - b.z0, b.Z1 - z); if (i1 > -2) y = i1 > 12 ? Math.min(y, b.hoehe(x, z) - 40) : Math.min(y, b.hoehe(x, z) - 1); P.setXYZ(i, x, y, z); }
+    this.fernKleid(g, mz); if (b.taeler) for (const q of talNetze(b, this.wm)) this.land.add(q.wasser || this.kleid(q.land, mz));
   }
-  fernKleid(g, mz) {
+  fernKleid(g, mz) { const b = this.b, m = this.fernM = this.kleid(g, mz); this.land.add(m); this.fernI = b.region ? [g.index, g.index] : [null, g.index]; this.fernNetz(); }
+  kleid(g, mz) {
     const b = this.b, P = g.attributes.position; g.computeVertexNormals(); const N = g.attributes.normal, a = new Uint8Array(P.count * 4), c = new Uint8Array(P.count * 4), l = new Uint8Array(P.count * 4), sg = b.rise * b.def.schnee, wg = b.rise * b.def.wald[1], st = (p, q, x) => { const t = Math.min(1, Math.max(0, (x - p) / (q - p))); return t * t * (3 - 2 * t); };
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ny = N.getY(i), r = b.N.fbm(x / 260, z / 260, 4), nw = 40 * r; let rest = 1; const nimm = v => { const w = rest * v; rest -= w; return w * 255; }; const s = nimm(st(sg - 30, sg + 60, y + nw * 2) * st(0.55, 0.78, ny)), f = nimm(st(0.86, 0.7, ny)), ge = nimm(st(wg - 10, wg + 90, y + nw)), sc = nimm(st(0.95, 0.86, ny) * 0.8), wa = nimm(st(-0.05, 0.12, r)); c[i * 4] = s; a[i * 4 + 3] = f; a[i * 4 + 2] = ge; c[i * 4 + 3] = sc; a[i * 4 + 1] = wa; a[i * 4] = rest * 255;
       let v = 1; const S = b.sun; if (Math.hypot(x, z - mz) < 4200) for (let t = 50; t < 1500; t *= 1.5) { const e = (y + 6 + S[1] * t - b.fern(x + S[0] * t, z + S[2] * t)) / (t * 0.06 + 6); if (e < v) v = e; } l[i * 4] = 255 * Math.max(0, Math.min(1, v)); l[i * 4 + 2] = 235; }
-    g.setAttribute('wa', new THREE.BufferAttribute(a, 4, true)); g.setAttribute('wb', new THREE.BufferAttribute(c, 4, true)); g.setAttribute('li', new THREE.BufferAttribute(l, 4, true)); const m = this.fernM = new THREE.Mesh(g, this.gm); m.frustumCulled = false; this.land.add(m); this.fernI = b.region ? [g.index, g.index] : [null, g.index]; this.fernNetz();
+    g.setAttribute('wa', new THREE.BufferAttribute(a, 4, true)); g.setAttribute('wb', new THREE.BufferAttribute(c, 4, true)); g.setAttribute('li', new THREE.BufferAttribute(l, 4, true)); const m = new THREE.Mesh(g, this.gm); m.frustumCulled = false; return m;
   }
   // Fernberge auf einfachen Geräten mit einem Viertel der Dreiecke
   fernNetz() { const m = this.fernM; if (!m) return; if (!this.stufe && !this.fernI[0]) { const n = 301, I = []; for (let j = 0; j < n - 1; j += 2) for (let i = 0; i < n - 1; i += 2) { const a = j * n + i, c = a + 2 * n; I.push(a, c, a + 2, c, c + 2, a + 2); } this.fernI[0] = new THREE.BufferAttribute(new Uint32Array(I), 1); } m.geometry.setIndex(this.fernI[this.stufe ? 1 : 0]); }
   wald() {
     const b = this.b, r = rand(5), L = b.baeume.map(t => [t.x, t.y, t.z, t.s, t.a, t.f, t.art, b.bilin(t.x, t.z, b.sonne)]), wg = b.rise * b.def.wald[1];
     // Wald auch außerhalb des Fahrgebiets, damit die Landschaft weitergeht
-    for (let i = 0; i < 26000 && L.length < b.baeume.length + 7000; i++) { const q = 1 - r() ** 0.6, x = (r() < 0.5 ? -1 : 1) * (b.hx + 4 + q * 1150), z = -700 + r() * (b.L + 900); let xx = r() < 0.3 ? (r() - 0.5) * 2 * b.hx : x, zz = xx === x ? z : b.z0 - 6 - r() * 900; if (b.region) { const w = Math.floor(r() * 4), q = b.hx + 5 + (1 - r() ** 0.55) * 1000, t = (r() - 0.5) * 2 * q; xx = [t, q, t, -q][w]; zz = b.hx + [-q, t, q, t][w]; } const y = b.fern(xx, zz); if (y > wg || b.N.fbm(xx / 260, zz / 260, 4) + b.N.fbm(xx / 60, zz / 60, 2) * 0.5 < -0.02) continue; const e = Math.abs(b.fern(xx + 6, zz) - y) + Math.abs(b.fern(xx, zz + 6) - y); if (e > 8.5) continue; L.push([xx, y - 0.6, zz, 0.75 + r() * 0.6, r() * 6.28, r(), Math.floor(r() * 2.3), 1]); }
+    for (let i = 0; i < 26000 && L.length < b.baeume.length + 7000; i++) { const q = 1 - r() ** 0.6, x = (r() < 0.5 ? -1 : 1) * (b.hx + 4 + q * 1150), z = -700 + r() * (b.L + 900); let xx = r() < 0.3 ? (r() - 0.5) * 2 * b.hx : x, zz = xx === x ? z : b.z0 - 6 - r() * 900; if (b.region) { const w = Math.floor(r() * 4), q = b.hx + 5 + (1 - r() ** 0.55) * 1000, t = (r() - 0.5) * 2 * q; xx = [t, q, t, -q][w]; zz = b.hx + [-q, t, q, t][w]; } const y = b.fern(xx, zz); if (b.taeler && Math.abs(b.bachAbstand(xx, zz)[0]) < 12 || y > wg || b.N.fbm(xx / 260, zz / 260, 4) + b.N.fbm(xx / 60, zz / 60, 2) * 0.5 < -0.02) continue; const e = Math.abs(b.fern(xx + 6, zz) - y) + Math.abs(b.fern(xx, zz + 6) - y); if (e > 8.5) continue; L.push([xx, y - 0.6, zz, 0.75 + r() * 0.6, r() * 6.28, r(), Math.floor(r() * 2.3), 1]); }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     L.sort((p, q) => p[2] - q[2]); g.setAttribute('ort', new THREE.InstancedBufferAttribute(new Float32Array(L.flatMap(t => [t[0], t[1], t[2], t[3]])), 4)); g.setAttribute('art', new THREE.InstancedBufferAttribute(new Float32Array(L.flatMap(t => [t[4], t[5], t[6], t[7]])), 4)); g.instanceCount = L.length;
     const m = new THREE.Mesh(g, this.tFern); m.frustumCulled = false; this.land.add(m);
@@ -253,7 +256,7 @@ export class Welt {
       let c, g; if (wa > wi) { c = f < 0.6 ? 6 + (f < 0.3 ? 1 : 0) : f < 0.7 ? 4 : 0; g = c > 5 ? 0.5 + s * 0.5 : 0.6 + s * 0.5; } else { if (f > 0.55) continue; c = f < 0.07 ? 5 : f < 0.14 ? 4 : f < 0.4 ? 0 : 3; g = 0.45 + s * 0.45; } L.push(x, b.hoehe(x, z) - 0.05, z, g, a * 6.28, c, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
     if (this.kz.size > 900) this.kz.clear(); this.kz.set(k, L); return L;
   }
-  wasser() { for (const m of wasserNetze(this.b, this.wm)) this.land.add(m); this.kiesel = new Kiesel(this.b, this.fm.grau); this.land.add(this.kiesel.m); }
+  wasser() { for (const m of wasserNetze(this.b, this.wm)) this.land.add(m); this.faelle = this.b.taeler ? new Wasserfaelle(this.b, luft, patch, lichtChunk, this.stufe) : null; if (this.faelle) this.land.add(this.faelle.g); this.kiesel = new Kiesel(this.b, this.fm.grau); this.land.add(this.kiesel.m); }
   bauten() {
     const b = this.b, box = (w, h, d, x, y, z, uv = 1) => { const g = new THREE.BoxGeometry(w, h, d), U0 = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < U0.count; i++) { const a = Math.abs(N.getX(i)), c = Math.abs(N.getY(i)), L = [P.getX(i), P.getY(i), P.getZ(i)], lang = w >= d && w >= h ? 0 : d >= h ? 2 : 1, q = a > 0.5 ? [2, 1] : c > 0.5 ? [0, 2] : [0, 1], o = q[0] === lang ? q[1] : q[0]; U0.setXY(i, (L[lang] + x * 0.37 + z * 0.61) * 0.5 * uv, (L[o] + z * 1.37 + x) * 0.42 * uv); } g.translate(x, y, z); return g; };
     for (const q of b.bruecken) { const T = [], L = 2 * q.hl; for (let i = 0; i < L / 0.3; i++) T.push(box(2 * q.hw + (i % 3) * 0.05, 0.09, 0.27, (i * 7 % 5 - 2) * 0.012, -0.005 + (i * 13 % 4) * 0.004, -q.hl + 0.15 + i * 0.3)); for (const s of [-1, 1]) { T.push(box(0.24, 0.24, L, s * (q.hw - 0.12), 0.14, 0)); T.push(box(0.4, 0.5, L, s * 1.5, -0.3, 0)); for (let k = -1; k <= 1; k += 0.5) T.push(box(0.14, 1.15, 0.14, s * (q.hw + 0.05), 0.5, k * (q.hl - 0.3))); T.push(box(0.1, 0.12, L, s * (q.hw + 0.05), 1.02, 0)); T.push(box(0.09, 0.1, L, s * (q.hw + 0.05), 0.6, 0)); T.push(box(2 * q.hw + 0.9, 1.6, 0.7, 0, -0.92, s * (q.hl - 0.9))); }
@@ -297,6 +300,7 @@ export class Welt {
     // Schattenkarte in ganzen Bildpunkten verschieben, sonst flimmern die Kanten
     const d = U.sunD.value, r = this.V3 ||= new THREE.Vector3(), u = this.V4 ||= new THREE.Vector3(), p = this.V5 ||= new THREE.Vector3(); r.set(d.z, 0, -d.x).normalize(); u.crossVectors(d, r); const a = Math.round(z.dot(r) / st) * st, b = Math.round(z.dot(u) / st) * st, e = z.dot(d); p.set(0, 0, 0).addScaledVector(r, a).addScaledVector(u, b).addScaledVector(d, e); s.target.position.copy(p); s.position.copy(p).addScaledVector(d, 210);
     for (const f of this.fahnen || []) { const nah = Math.hypot(f.x - z.x, f.z - z.z); f.g.visible = nah < 700; if (nah > 150 && f.weht) continue; f.weht = true; const P = f.tuch.geometry.attributes.position, t = U.zeit.value; for (let i = 0; i < P.count; i++) { const x = P.getX(i); P.setZ(i, Math.sin(x * 3.4 - t * 7) * 0.13 * x); } P.needsUpdate = true; f.tuch.geometry.computeVertexNormals(); }
+    if (this.faelle) this.faelle.bild(U.zeit.value, (this.V6 ||= new THREE.Vector3()).setFromColor(U.sunC.value).multiplyScalar(0.7).addScalar(0.4), innerHeight * this.r.getPixelRatio() * 0.9);
     this.baut.bild(dt, k.position); if (this.b.leben) for (const g of [this.wes, this.fig]) g.stelle(this.b.leben.W, k.position, this.stufe);
     if (this.stufe > 1) this.comp.render(dt); else this.r.render(this.szene, k);
   }

@@ -22,11 +22,11 @@ export class Ton extends Klang {
     this.mg = g(0, this.fx); const mf = f('lowpass', 3800, 0.6, this.mg); this.mo = [['sine', 1, 0.5], ['triangle', 2.01, 0.2], ['sine', 5.95, 0.11], ['sawtooth', 0.5, 0.07], ['sine', 11.9, 0.035]].map(([t, q, v]) => { const o = c.createOscillator(); o.type = t; o.connect(g(v, mf)); o.start(); return { o, q }; });
     this.bb = f('lowpass', 7500, 0.5, this.fx); for (const n in this.K) this.lege(n); this.lg = g(0.02, this.aus); this.lf = f('bandpass', 300, 0.5, this.lg); r(this.lf);
   }
-  bild(a, aktiv, bach, h) {
+  bild(a, aktiv, bach, h, fall = 1e9) {
     if (!this.c) return; const t = this.c.currentTime, s = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k); s(this.fx.gain, aktiv ? 1 : 0, 0.15); s(this.lg.gain, 0.012 + 0.035 * Math.min(1, h) * (0.7 + 0.3 * Math.sin(t * 0.4)), 0.5); s(this.lf.frequency, 260 + 160 * Math.sin(t * 0.23) + 200 * h, 0.5); if (!a) return;
     const rad = Math.max(...a.r.map(r => Math.abs(r.vdreh))), last = Math.max(a.gas, a.rueck || 0), n = 70 + (Math.min(rad, 21) + Math.max(0, rad - 21) * 0.35) * 62; for (const m of this.mo) s(m.o.frequency, n * m.q, 0.04); s(this.mg.gain, Math.min(1, rad * 0.6 + last * 0.5) * (0.035 + 0.13 * last + (a.br && rad > 2 ? 0.07 : 0)));
     const dt = grenze(t - this.vt, 0, 0.1); this.vt = t; this.boden(a, aktiv, dt, s); if (aktiv) this.kette(a, dt);
-    if (this.K.bach?.g) s(this.K.bach.g.gain, Math.max(0, 1 - bach / 45) ** 2 * 0.42, 0.15);
+    if (this.K.bach?.g) { const f = Math.max(0, 1 - fall / 120) ** 2; s(this.K.bach.g.gain, Math.max(0, 1 - bach / 45) ** 2 * 0.42 + f * 0.6, 0.15); s(this.K.bach.s.playbackRate, 1 - 0.3 * f, 0.3); } // Wasserfall: lauter und tiefer als der Bach
   }
   // Jedes Rad zählt mit seinem eigenen Untergrund, deshalb gehen die Geräusche ineinander über, statt umzuspringen
   boden(a, aktiv, dt, s) {
