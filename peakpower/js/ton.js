@@ -24,7 +24,7 @@ export class Ton extends Klang {
   }
   bild(a, aktiv, bach, h) {
     if (!this.c) return; const t = this.c.currentTime, s = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k); s(this.fx.gain, aktiv ? 1 : 0, 0.15); s(this.lg.gain, 0.012 + 0.035 * Math.min(1, h) * (0.7 + 0.3 * Math.sin(t * 0.4)), 0.5); s(this.lf.frequency, 260 + 160 * Math.sin(t * 0.23) + 200 * h, 0.5); if (!a) return;
-    const rad = Math.max(...a.r.map(r => Math.abs(r.vdreh))), last = Math.max(a.gas, a.rueck || 0), n = 70 + rad * 62; for (const m of this.mo) s(m.o.frequency, n * m.q, 0.04); s(this.mg.gain, Math.min(1, rad * 0.6 + last * 0.5) * (0.035 + 0.13 * last + (a.br && rad > 2 ? 0.07 : 0)));
+    const rad = Math.max(...a.r.map(r => Math.abs(r.vdreh))), last = Math.max(a.gas, a.rueck || 0), n = 70 + (Math.min(rad, 21) + Math.max(0, rad - 21) * 0.35) * 62; for (const m of this.mo) s(m.o.frequency, n * m.q, 0.04); s(this.mg.gain, Math.min(1, rad * 0.6 + last * 0.5) * (0.035 + 0.13 * last + (a.br && rad > 2 ? 0.07 : 0)));
     const dt = grenze(t - this.vt, 0, 0.1); this.vt = t; this.boden(a, aktiv, dt, s); if (aktiv) this.kette(a, dt);
     if (this.K.bach?.g) s(this.K.bach.g.gain, Math.max(0, 1 - bach / 45) ** 2 * 0.42, 0.15);
   }
