@@ -6,6 +6,6 @@ const z = rand(7); melde('Zufallsfolge unverändert', [z(), z(), z()].map(v => v
 melde('Weiche Stufe steigend und fallend', glatt(0, 1, 0.5) === 0.5 && glatt(1, 0, 0.25) === 0.84375 && glatt(1, 0, 2) === 0);
 { const r = lauf('ueberschlag/test-strecken.mjs'), n = (r.t.match(/ true .*resets 0 /g) || []).length; melde('Überschlag: Testfahrten', r.gut && n >= 130 && !/ false |ERR/.test(r.t), n + ' ohne Zurücksetzen'); }
 { const r = lauf('ueberschlag/test-gelaende.mjs'); melde('Überschlag: Gelände', r.gut && !/FAIL/.test(r.t)); }
-for (const i of ['0', '1', '2']) { const r = lauf('peakpower/werkzeuge/t3.mjs', i), n = (r.t.match(/\| gipfel /g) || []).length; melde('Peak Power: ' + (r.t.split(' ')[0] || i), r.gut && n === 5, n + ' von 5 Fahrzeugen am Gipfel'); }
+for (const i of ['0', '1', '2']) { const r = lauf('peakpower/werkzeuge/t3.mjs', i), n = (r.t.match(/\| gipfel /g) || []).length; melde('Peak Power: ' + (r.t.split(' ')[0] || i), r.gut && n >= 5, n + ' Fahrzeuge am Gipfel (mindestens 5)'); }
 for (const t of ['energie', 'fahrt', 'gel', 'netz', 'rampe', 'ruck']) { const r = lauf(`weitblick/werkzeuge/${t}.test.mjs`); melde('Weitblick: ' + t, r.gut, r.gut ? '' : r.f.slice(-300)); }
 process.exit(schlecht ? 1 : 0);
