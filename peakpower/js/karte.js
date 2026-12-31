@@ -5,7 +5,7 @@ const $ = i => document.getElementById(i), FARBE = [[224, 232, 192], [172, 204, 
 export class Karte {
   // klein: gröberes Bild für ältere Geräte
   constructor(b, klein) {
-    this.b = b; this.breit = 2 * b.hx; this.lang = b.Z1 - b.z0; this.punkte = wegpunkte(b); this.zoom = 0; this.t = 0; this.null = b.region && !b.strasse ? b.def.basis : -b.hoehe(b.start.x, b.start.z); const s = this.s = (b.region ? 0.8 : 1.7) * (klein ? 0.65 : 1), w = Math.round(this.breit * s), h = Math.round(this.lang * s), c = this.bild = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), I = g.createImageData(w, h), D = I.data, { W, nx, nz } = b, R = this.breit / (nx - 1);
+    this.b = b; this.breit = 2 * b.hx; this.lang = b.Z1 - b.z0; this.punkte = wegpunkte(b); this.zoom = 0; this.t = 0; this.null = b.region && !b.strasse ? b.def.basis : b.teil ? b.versatz[1] : -b.hoehe(b.start.x, b.start.z); const s = this.s = (b.region ? 0.8 : 1.7) * (klein ? 0.65 : 1), w = Math.round(this.breit * s), h = Math.round(this.lang * s), c = this.bild = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), I = g.createImageData(w, h), D = I.data, { W, nx, nz } = b, R = this.breit / (nx - 1);
     // Leicht geglättete Höhen, sonst zittern die Linien an jedem Buckel
     const G = b.H.slice(); for (let r = 0; r < 2; r++) { const T = G.slice(); for (let j = 1; j < nz - 1; j++) for (let i = 1, o = j * nx + 1; i < nx - 1; i++, o++) G[o] = T[o] * 0.4 + (T[o - 1] + T[o + 1] + T[o - nx] + T[o + nx]) * 0.15; }
     const F = this.F = new Float32Array(w * h), st = this.stufe = b.region ? 20 : 10; for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) F[o] = b.bilin(b.hx - i / s, b.Z1 - j / s, G) + this.null;

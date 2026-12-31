@@ -3,7 +3,7 @@
 export function wegpunkte(b) {
   const L = [], weit = (x, z, d) => L.every(q => Math.hypot(q.x - x, q.z - z) > d), neu = (n, art, x, z, y = b.hoehe(x, z), d = 0) => { if (weit(x, z, d)) L.push({ n, art, x, z, y }); }, gross = b.region && !b.strasse, p = b.leben?.plan;
   for (const q of b.punkte || []) neu(q.n, 'punkt', q.x, q.z);
-  if (!gross) { neu('Start', 'start', b.start.x, b.start.z); neu(b.zielName || 'Gipfel', 'gipfel', b.gipfel.x, b.gipfel.z); for (const l of b.lader) neu('Ladestation', 'lade', l.x, l.z); }
+  if (!gross) { neu(b.teil > 1 ? 'Zwischenzeit ' + (b.teil - 1) : 'Start', 'start', b.start.x, b.start.z); neu(b.torName || 'Gipfel', 'gipfel', b.gipfel.x, b.gipfel.z); for (const l of b.lader) neu('Ladestation', 'lade', l.x, l.z); }
   for (const q of b.bruecken) neu('Brücke', 'bau', q.x, q.z, q.y);
   if (p) {
     for (const q of p.huetten) neu(q.v === 1 ? 'Heustadel' : 'Berghütte', 'bau', q.x, q.z);
