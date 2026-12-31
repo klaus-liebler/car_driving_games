@@ -187,6 +187,11 @@ export class World {
 // Radstand von der Mitte aus: seitlich, längs
 const SPUR = 0.85, ACHSE = 1.25;
 
+// Hülle des Autos: Eckpunkte (quer, hoch, längs) ab dem Boden zwischen den Rädern. Damit schlägt die Karosserie auf statt einzutauchen
+const huelle = L => L.flatMap(([x, y, z0, z1]) => [[x, y, z0], [-x, y, z0], [x, y, z1], [-x, y, z1]]);
+const HUELLE = huelle([[0.95, 0.03, -1.6, 1.6], [0.95, 0.6, -2.12, 2.2], [0.68, 1.2, -0.95, 0.45]]);
+const HUELLE_HOCH = huelle([[1.1, 0.03, -1.45, 1.35], [1.12, 1.0, -1.6, 1.5], [0.72, 1.75, -1.86, 1.5], [0.6, 2.18, -0.6, 0.35]]);
+
 export class Car {
   constructor(world, spec) {
     this.w = world; this.spec = spec; this.sf = {}; this.events = [];
@@ -203,7 +208,7 @@ export class Car {
   place(p, f, u, speed) {
     this.p = [...p]; this.f = [...f]; this.u = [...u]; this.v = V.mul(f, speed);
     this.om = [0, 0, 0]; this.steer = 0; this.N = GRAV; this.ground = true; this.air = 0; this.cur = -1; this.slip = 0;
-    this.crash = 0; this.spin = 0; this.kerb = 0; this.onRoad = true; this.n = [...u]; this.missed = 0; this.throttle = 0; this.brake = 0; this.kipp = 0; this.kippV = 0; this.kippR = null; this.sturz = false;
+    this.crash = 0; this.spin = 0; this.kerb = 0; this.onRoad = true; this.n = [...u]; this.missed = 0; this.throttle = 0; this.brake = 0; this.kipp = 0; this.kippV = 0; this.kippR = null; this.sturz = false; this.hub = 0;
     this.gateSide = this.gateDot();
   }
   get speed() { return V.len(this.v); }
@@ -273,18 +278,16 @@ export class Car {
   wreck(why) {
     if (this.crash) return;
     this.crash = 1.7; this.events.push({ k: 'crash', why, v: this.speed });
-    this.ground = false; this.om = V.mad(V.mul(V.cross([0, 1, 0], this.v), 0.12), this.f, 2.5);
-    this.v = V.mad(V.mul(this.v, 0.45), [0, 1, 0], 4 + this.speed * 0.08);
+    this.ground = false; this.hub = 0; const dach = why === 'dach';
+    this.om = dach ? V.mul(this.om, 0.6) : V.mad(V.mul(V.cross([0, 1, 0], this.v), 0.12), this.f, 2.5);
+    if (!dach) this.v = V.mad(V.mul(this.v, 0.45), [0, 1, 0], 4 + this.speed * 0.08); // vom Dach prallt es von selbst ab
   }
 
   step(inp) {
     const s = this, dt = DT, w = this.w, sp = this.spec;
     if (!s.finished) s.time += dt;
     if (s.crash) {
-      s.crash -= dt; s.v[1] -= GRAV * dt; s.p = V.mad(s.p, s.v, dt);
-      const gy = w.ground(s.p[0], s.p[2]) + 0.5;
-      if (s.p[1] < gy) { s.p[1] = gy; if (s.v[1] < 0) s.v[1] *= -0.35; s.v[0] *= 0.97; s.v[2] *= 0.97; s.om = V.mul(s.om, 0.97); }
-      s.turnBody(s.om, dt);
+      s.crash -= dt; s.taumeln(dt);
       if (s.crash <= 0) { s.crash = 0; s.respawn(false); }
       return;
     }
@@ -355,6 +358,13 @@ export class Car {
       s.events.push({ k: 'bump' });
     }
     const vn = sf.hit ? V.dot(s.v, sf.n) : 0;
+    if (sf.hit && !sf.block && !s.ground && vn < 0 && V.dot(s.u, sf.n) < (s.sturz ? 0.97 : 0.8)) { // schräg in der Luft: Die tiefste Ecke berührt zuerst
+      const tief = -Math.min(...s.ecken().map(o => V.dot(o, sf.n)));
+      if (sf.h < tief) {
+        if (V.dot(s.u, sf.n) < 0.35) return s.wreck('dach');
+        s.hub = Math.max(0, tief); s.p = V.mad(s.p, sf.n, -sf.h); sf.h = 0;
+      }
+    }
     if (sf.hit && !sf.block && (sf.h <= 0 || (s.ground && sf.h < 0.15 && vn < 1.6))) {
       const wasAir = s.air;
       if (sf.h < 0) s.p = V.mad(s.p, sf.n, -sf.h);
@@ -373,12 +383,13 @@ export class Car {
       // Räder einer Seite auf dem Curb: nur Rückmeldung (Bild, Ton), die Haftung bleibt
       s.kerb = sf.road && sf.st.kerb && Math.abs(sf.d) + 0.95 > sf.edge ? Math.sign(sf.d) : 0;
       s.kante(sf, dt);
+      if (s.hub) s.hub = V.dot(s.u, sf.n) > 0.999 ? 0 : Math.min(s.hub, Math.max(0, -Math.min(...s.ecken().map(o => V.dot(o, sf.n)))));
       if (sf.tunnel && Math.abs(sf.d) > sf.w - 1.3) {
         const q = Math.sign(sf.d); s.p = V.mad(s.p, sf.r, -(sf.d - q * (sf.w - 1.3)));
         const o = V.dot(s.v, sf.r); if (o * q > 0) { s.v = V.mad(s.v, sf.r, -o * 1.2); s.v = V.mul(s.v, 0.985); if (Math.abs(o) > 3) s.events.push({ k: 'bump' }); }
       }
     } else if (s.ground) {
-      s.ground = false; s.air = dt; s.kerb = 0;
+      s.ground = false; s.air = dt; s.kerb = 0; s.hub = 0;
       if (s.kipp) { s.sturz = true; s.om = V.mul(V.norm(V.cross(s.n, s.kippR)), 2.6); s.kipp = s.kippV = 0; } // über die Kante: weiter überrollen
     }
 
@@ -413,6 +424,27 @@ export class Car {
     }
     if (frei) { this.kippV = Math.min(3.2, this.kippV + 7.5 * dt); this.kipp = Math.min(1.1, this.kipp + this.kippV * dt); }
     else if (this.kipp) { this.kippV = 0; this.kipp = Math.max(0, this.kipp - 2.2 * dt); }
+  }
+  ecken() { const l = V.cross(this.u, this.f); return (this.spec.id === 'brocken' ? HUELLE_HOCH : HUELLE).map(([x, y, z]) => V.mad(V.mad(V.mul(l, x), this.u, y), this.f, z)); }
+  // Nach einem Unfall: starrer Körper, der mit seinen Ecken aufschlägt, abprallt, rutscht und liegen bleibt
+  taumeln(dt) {
+    const s = this, w = s.w, hoch = s.spec.id === 'brocken' ? 0.95 : 0.5, k2 = 1.1;
+    s.v[1] -= GRAV * dt; let c = V.mad(V.mad(s.p, s.u, hoch), s.v, dt);
+    s.turnBody(s.om, dt);
+    const sf = w.surface(c, s.cur, s.tast ||= {}), deck = sf.hit && sf.road && sf.n[1] > 0.3; let tief = 0, tn = null;
+    for (const o of s.ecken()) {
+      const e = V.mad(o, s.u, -hoch), q = V.add(c, e), n = deck ? sf.n : groundNormal(w.land, q[0], q[2]);
+      const h = deck ? sf.h + V.dot(e, sf.n) : (q[1] - w.ground(q[0], q[2])) * n[1];
+      if (h >= 0) continue;
+      if (h < tief) { tief = h; tn = n; }
+      const vp = V.add(s.v, V.cross(s.om, e)), vn = V.dot(vp, n); if (vn >= 0) continue;
+      const stoss = (dir, soll) => { const x = V.cross(e, dir), j = soll / (1 + V.dot(x, x) / k2); s.v = V.mad(s.v, dir, j); s.om = V.mad(s.om, x, j / k2); return j; };
+      const j = stoss(n, -vn * (vn < -2 ? 1.25 : 1)), tv = V.mad(vp, n, -vn), t = V.len(tv);
+      if (t > 0.01) stoss(V.mul(tv, -1 / t), Math.min(t, 0.5 * j * (1 + 1 / k2)));
+    }
+    if (tn) { c = V.mad(c, tn, -tief); s.om = V.mul(s.om, 1 - 1.5 * dt); }
+    const m = V.len(s.om); if (m > 9) s.om = V.mul(s.om, 9 / m);
+    s.p = V.mad(c, s.u, -hoch);
   }
   turnBody(om, dt) {
     const a = V.len(om); if (a < 1e-6) return;

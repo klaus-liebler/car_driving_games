@@ -34,7 +34,7 @@ let mode = 'menu', world, track, me, drv, bot, rival, ghost, rec, countdown = 0,
 // ---- Auto-Ansicht: rechnet zwischen den Physikschritten weich um -----------------
 class View {
   constructor(spec, isGhost) { this.g = buildCar(spec, isGhost); this.spec = spec; stage.scene.add(this.g); this.a = this.b = null; this.roll = this.pitch = this.squat = 0; this.rot = 0; }
-  snap(c) { this.a = this.b; this.b = { p: [...c.p], f: [...c.f], u: [...c.u] }; this.a ||= this.b; if (V.len(V.sub(this.a.p, this.b.p)) > 6) this.a = this.b; }
+  snap(c) { this.a = this.b; this.b = { p: c.hub ? V.mad(c.p, c.n, c.hub) : [...c.p], f: [...c.f], u: [...c.u] }; this.a ||= this.b; if (V.len(V.sub(this.a.p, this.b.p)) > 6) this.a = this.b; }
   draw(al, c, dt) {
     const { a, b } = this; if (!b) return; const L = (x, y) => new THREE.Vector3(x[0] + (y[0] - x[0]) * al, x[1] + (y[1] - x[1]) * al, x[2] + (y[2] - x[2]) * al);
     const p = this.pos = L(a.p, b.p), f = this.f = L(a.f, b.f).normalize(), u = L(a.u, b.u), l = new THREE.Vector3().crossVectors(u, f).normalize(); u.crossVectors(f, l); this.u = u;
@@ -81,7 +81,7 @@ function effects(c, dt) {
   const T = stage.T, v = c.speed, g = new THREE.Color(T.soil), R = () => Math.random() - 0.5;
   if (c.ground && !c.onRoad && v > 5 && Math.random() < dt * v * 1.6) FX.puff(V.mad(V.add(c.p, [R(), 0.2, R()]), c.f, -1.6), [R() * 2, 1 + Math.random(), R() * 2], 0.9, 0.7, 2.4, [g.r, g.g, g.b], 0.4);
   if (c.ground && c.onRoad && c.slip > 1.2 && Math.random() < dt * 45) FX.puff(V.mad(V.add(c.p, [R(), 0.2, R()]), c.f, -1.4), [R(), 0.7, R()], 0.8, 0.6, 2.2, T.night ? [0.3, 0.36, 0.42] : [0.86, 0.86, 0.88], 0.32);
-  if (c.crash && Math.random() < dt * 50) FX.puff(V.add(c.p, [R(), 0.6, R()]), [R() * 2, 2.5, R() * 2], 1.3, 0.9, 2.6, [0.12, 0.12, 0.14], 0.55);
+  if (c.crash && Math.random() < dt * 18) FX.puff(V.add(c.p, [R(), 0.6, R()]), [R() * 2, 2.5, R() * 2], 1.3, 0.9, 2.6, [0.12, 0.12, 0.14], 0.55);
   FX.skid(c, c.ground && c.onRoad && (c.slip > 0.9 || (c.brake > 0.8 && v > 12)));
 }
 
@@ -173,13 +173,13 @@ const cq = {}, sfc = {};
 function chase(v, c, dt, type) {
   const cam = stage.cam, T = camTrail, sp = c.speed, k = 1 - Math.exp(-dt * (c.ground ? 7.5 : 4));
   if (!T.f) { T.f = v.f.clone(); T.u = v.u.clone(); T.fov = 60; T.sh = 0; }
-  const inside = type === 4 && !c.crash; if (cam.near !== (inside ? 0.1 : 0.2)) { cam.near = inside ? 0.1 : 0.2; cam.updateProjectionMatrix(); }
+  const inside = type === 4 && !c.crash && !c.sturz; if (cam.near !== (inside ? 0.1 : 0.2)) { cam.near = inside ? 0.1 : 0.2; cam.updateProjectionMatrix(); }
   if (type === 4) v.cp ||= new Cockpit(v.spec, v.g); v.cp?.show(inside, stage.hq);
   if (inside) {
     v.cp.update(c, drv, dt); v.cp.camera(cam, c, dt); v.cp.reflect(stage); T.f.copy(v.f); T.u.copy(v.u);
     const fov = (innerWidth < innerHeight ? 74 : 58) + Math.min(8, sp * 0.1); T.fov += (fov - T.fov) * Math.min(1, dt * 4); cam.fov = T.fov; cam.updateProjectionMatrix(); return;
   }
-  if (c.crash) { cam.position.lerp(v.pos.clone().addScaledVector(T.f, -9).add(new THREE.Vector3(0, 4.5, 0)), Math.min(1, dt * 2)); cam.up.lerp(new THREE.Vector3(0, 1, 0), 0.05).normalize(); cam.lookAt(v.pos); return; }
+  if (c.crash || c.sturz) { cam.position.lerp(v.pos.clone().addScaledVector(T.f, -9).add(new THREE.Vector3(0, 4.5, 0)), Math.min(1, dt * 2)); cam.up.lerp(new THREE.Vector3(0, 1, 0), 0.05).normalize(); cam.lookAt(v.pos); return; }
   T.f.lerp(v.f, k).normalize(); T.u.lerp(v.u.y > 0.6 && !(world.track.pieces[c.cur]?.t in { loop: 1, cork: 1 }) ? v.u.clone().lerp(new THREE.Vector3(0, 1, 0), 0.55) : v.u, k * 0.9).normalize(); T.u.addScaledVector(T.f, -T.u.dot(T.f)).normalize();
   let fov = 60 + Math.min(24, sp * 0.33);
   if (type === 2) { cam.position.copy(v.pos).addScaledVector(v.u, 1.18).addScaledVector(v.f, 0.72); cam.up.copy(v.u); cam.lookAt(cam.position.clone().add(v.f).addScaledVector(v.u, -0.05)); fov += 8; }
@@ -322,9 +322,9 @@ function advance(dt) {
       ghV.a = { p: G(0), f: G(3), u: G(6) }; ghV.b = { p: H(0), f: H(3), u: H(6) }; if (V.len(V.sub(ghV.a.p, ghV.b.p)) > 8) ghV.a = ghV.b; ghV.draw(Math.min(1, Math.max(0, q - k)), null, dt); ghV.g.visible = V.len(V.sub(ghV.b.p, me.p)) > 2.5;
     }
     effects(me, dt); FX.step(dt);
-    if (mode === 'race') { meV.g.visible = opt.cam !== 2 || !!me.crash; drv.step(V.dot(me.v, me.f), me.finished ? 0 : me.throttle, me.brake, me.ground, dt); chase(meV, me, dt, opt.cam); hud(dt); if (endT > 0 && (endT -= dt) <= 0) { $('result').hidden = false; $('rRe').focus(); } } else showCam(meV, stage.time);
+    if (mode === 'race') { meV.g.visible = opt.cam !== 2 || !!me.crash || me.sturz; drv.step(V.dot(me.v, me.f), me.finished ? 0 : me.throttle, me.brake, me.ground, dt); chase(meV, me, dt, opt.cam); hud(dt); if (endT > 0 && (endT -= dt) <= 0) { $('result').hidden = false; $('rRe').focus(); } } else showCam(meV, stage.time);
   }
-  snd.car(me, mode === 'race' && !paused, drv, opt.cam === 4 && !me?.crash); snd.tick(); stage.render(dt, meV?.pos);
+  snd.car(me, mode === 'race' && !paused, drv, opt.cam === 4 && !me?.crash && !me?.sturz); snd.tick(); stage.render(dt, meV?.pos);
 }
 let last = performance.now(), slow = 0;
 function loop(n) {
