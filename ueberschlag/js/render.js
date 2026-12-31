@@ -7,7 +7,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { A } from './assets.js';
-import { CELL, GRID, TYPES, V, samplePiece, KERB_H, LEVEL, BLK, LN, groundAt, groundNormal, blockAt } from './pieces.js';
+import { CELL, GRID, TYPES, V, samplePiece, KERB_H, LEVEL, BLK, LN, groundAt, groundNormal, blockAt, decoAt } from './pieces.js';
+import { baueKulisse, flammen } from './kulissen.js';
 
 // sun: [Azimut wie im Himmelsbild, Höhe in Grad]; skyW: Stauchung des Himmelsbilds; skyK: Helligkeit
 const az = (u, el) => { const p = (u - 0.5) * 2 * Math.PI, e = el * Math.PI / 180; return [Math.sin(p) * Math.cos(e), Math.sin(e), Math.cos(p) * Math.cos(e)]; };
@@ -290,6 +291,7 @@ export class Stage {
   }
   pieceGeos(pc, paths, land = this.world?.land) {
     const road = [], edge = [], deck = [], lamp = [], sign = [], kerb = [], verge = [], glow = [], T = TYPES[pc.t];
+    if (T.deco) return { road, edge, deck, lamp, sign, kerb, verge, glow };
     const xs = [-1, -0.5, 0, 0.5, 1];
     paths.forEach((strips, pi) => strips.forEach(st => {
       road.push(this.ribbon(pi ? { ...st, P: st.P.map(p => [p[0], p[1] + 0.012, p[2]]) } : st, xs.map(e => [e, 0, 0]), xs.map(e => (e + 1) / 2)));
@@ -336,11 +338,17 @@ export class Stage {
       for (const q of [-8.4, 8.4]) deck.push(box(0.9, 8, 0.9, V.add(V.mad(m, st.R[0], q), [0, 3.9, 0])));
       edge.push(box(18, 0.35, 1.3, V.add(m, [0, 9.6, 0])), box(18, 0.35, 1.3, V.add(m, [0, 7, 0])));
     }
-    if (pc.t === 'loop') {
-      const base = V.mad(st.P[0], st.T[0], 48), y = pc.l * 8, y0 = groundAt(land, base[0], base[2]), h = 12.6 + y - y0;
-      for (const q of [-13.2, 13.2]) for (const z of [-13.5, 13.5]) { const p = V.mad(V.mad(base, st.R[0], q), st.T[0], z); deck.push(box(0.8, h, 0.8, [p[0], y0 + h / 2 - 0.3, p[2]])); }
-      for (const z of [-13.5, 13.5]) { const p = V.mad(base, st.T[0], z); edge.push(box(27, 0.8, 0.8, [p[0], y + 12.2, p[2]])); }
-      for (const q of [-13.2, 13.2]) { const p = V.mad(base, st.R[0], q); deck.push(box(0.6, 0.6, 27, [p[0], y + 12.2, p[2]])); }
+    if (pc.t === 'loop' || pc.t === 'loop2') {
+      const big = pc.t === 'loop2' ? 1 : 0, sz = 13.5 + big * 4, hh = 12.2 + big * 5;
+      const base = V.mad(st.P[0], st.T[0], 48), y = pc.l * 8, y0 = groundAt(land, base[0], base[2]), h = hh + 0.4 + y - y0;
+      for (const q of [-13.2, 13.2]) for (const z of [-sz, sz]) { const p = V.mad(V.mad(base, st.R[0], q), st.T[0], z); deck.push(box(0.8, h, 0.8, [p[0], y0 + h / 2 - 0.3, p[2]])); }
+      for (const z of [-sz, sz]) { const p = V.mad(base, st.T[0], z); edge.push(box(27, 0.8, 0.8, [p[0], y + hh, p[2]])); }
+      for (const q of [-13.2, 13.2]) { const p = V.mad(base, st.R[0], q); deck.push(box(0.6, 0.6, sz * 2, [p[0], y + hh, p[2]])); }
+    }
+    if (T.feuer) { // brennender Ring über der Lücke
+      const p = V.add(V.mad(st.P[0], st.T[0], 64), [0, 7.6, 0]), at = new THREE.Matrix4().makeBasis(new THREE.Vector3(...st.R[0]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(...st.T[0]).negate()).setPosition(...p);
+      const g = new THREE.TorusGeometry(8.4, 0.45, 10, 56), f = new THREE.TorusGeometry(8.4, 0.2, 8, 56); g.applyMatrix4(at); f.applyMatrix4(at); deck.push(g); lamp.push(f);
+      for (const q of [-9.6, 9.6]) { const b = V.mad(p, st.R[0], q), y0 = groundAt(land, b[0], b[2]); deck.push(box(0.8, b[1] - y0 + 0.6, 0.8, [b[0], (b[1] + y0) / 2, b[2]])); }
     }
     if (T.rings) for (const z of [30, 47, 64, 81, 98]) {
       const p = V.add(V.mad(st.P[0], st.T[0], z), [0, 5.5, 0]);
@@ -372,10 +380,11 @@ export class Stage {
     }) });
   }
   buildTrack(world, plain) {
-    this.clear(this.trackG); this.world = world; this.buildHills(world.land);
+    this.clear(this.trackG); this.world = world; this.anim = []; this.buildHills(world.land);
     const pcs = world.track.pieces, parts = pcs.map((pc, i) => this.pieceGeos(pc, world.pieceStrips[i]));
     this.mergeTo(this.trackG, parts);
     pcs.forEach((pc, i) => {
+      if (TYPES[pc.t].feuer) this.flames(world.pieceStrips[i][0][0]);
       const g = TYPES[pc.t].gantry; if (!g) return;
       const st = world.pieceStrips[i][0][0], m = V.mad(st.P[0], st.T[0], 16), ry = Math.atan2(-st.T[0][0], -st.T[0][2]);
       for (const q of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(17.4, 2.2), this.banner(g)); b.position.set(m[0], m[1] + 8.3, m[2]); b.rotation.y = ry + q; b.translateZ(0.1); b.material.side = THREE.FrontSide; this.trackG.add(b); }
@@ -390,6 +399,14 @@ export class Stage {
       a.castShadow = b.castShadow = a.receiveShadow = true; this.trackG.add(a, b);
     }
     this.buildTrees(world, plain);
+    for (const p of world.decos) this.trackG.add(this.kulisse(p));
+  }
+  // Kulisse aufstellen; bewegte Teile melden sich in this.anim an
+  kulisse(p) {
+    const m = decoAt(p), k = baueKulisse(p.t, { night: this.T?.night, theme: this.theme, deck: this.mat.deck, rakete: this.world?.raketen?.get(p), beimStart: () => this.beimStart?.() }); k.g.position.set(m.x, m.y, m.z); k.g.rotation.y = m.ry; if (k.tick) (this.anim ||= []).push({ f: k.tick, p: k.g.position }); return k.g;
+  }
+  flames(st) {
+    const f = flammen(); f.g.position.set(...V.add(V.mad(st.P[0], st.T[0], 64), [0, 7.6, 0])); f.g.rotation.y = Math.atan2(st.T[0][0], st.T[0][2]); this.trackG.add(f.g); this.anim.push({ f: f.tick, p: f.g.position });
   }
   // Eine Gruppe Fototafeln: items = { x, y, z, w, h, cell, c }
   boards(tex, items, shadow) {
@@ -428,14 +445,16 @@ export class Stage {
   }
   // Halbtransparente Vorschau eines Teils
   ghostPiece(pc, ok) {
-    const g = new THREE.Group(), c = ok ? 0x35e0c0 : 0xff3355;
-    const mat = this.gm ||= {}; const k = ok ? 'a' : 'b';
-    mat[k] ||= new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const g = new THREE.Group(), c = ok === 'sel' ? 0xffd23c : ok ? 0x35e0c0 : 0xff3355;
+    const mat = this.gm ||= {}; const k = ok === 'sel' ? 'c' : ok ? 'a' : 'b';
+    mat[k] ||= new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    if (TYPES[pc.t].deco) { const q = this.kulisse(pc); this.anim = this.anim.filter(a => a.p !== q.position); q.traverse(o => { if (o.isMesh) o.material = mat[k]; if (o.isPoints || o.userData.keinGeist) o.visible = false; }); g.add(q); return g; }
     this.mergeTo(g, [this.pieceGeos(pc, samplePiece(pc))], { road: mat[k], edge: mat[k], deck: mat[k], lamp: mat[k], sign: mat[k], kerb: mat[k], verge: mat[k], glow: mat[k] });
     g.traverse(o => { o.castShadow = false; }); return g;
   }
   render(dt, focus, wide = 95) {
     this.time += dt; this.skyU.t.value = this.time; this.sky.position.copy(this.cam.position); this.bu.eye.value.copy(this.cam.position);
+    for (const a of this.anim || []) a.f(dt, focus ? Math.hypot(focus.x - a.p.x, focus.z - a.p.z) : 1e9, this.time);
     for (const r of this.rotors || []) r.rotation.z += dt * 0.7;
     (this.balloons || []).forEach((b, i) => { b.position.y = b.userData.y + Math.sin(this.time * 0.25 + i * 2) * 5; });
     if (focus) {

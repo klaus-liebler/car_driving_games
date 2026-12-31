@@ -1,6 +1,6 @@
 // Fahrphysik, Rennlogik und Computerfahrer. Fester Zeittakt, ohne Grafik,
 // damit derselbe Code später auch auf einem Server oder für Mitspieler läuft.
-import { CELL, GRID, V, TYPES, samplePiece, traceRoute, groundAt, groundNormal } from './pieces.js';
+import { CELL, GRID, V, TYPES, samplePiece, traceRoute, groundAt, groundNormal, decoAt } from './pieces.js';
 
 export const DT = 1 / 120;
 export const GRAV = 13;
@@ -10,7 +10,8 @@ export const CARS = [
   { id: 'habicht', name: 'Habicht', info: 'Elektro-GT mit zwei Motoren. Verzeiht viel.', acc: 13, top: 72, grip: 1.6, turn: 1, color: 0xc8151b },
   { id: 'kiesel', name: 'Kiesel', info: 'Kleiner Stromer, leicht, klebt in Kurven.', acc: 13.5, top: 62, grip: 1.85, turn: 1.15, color: 0xf6c62f },
   { id: 'donnerkeil', name: 'Donnerkeil', info: 'Drei Motoren, enormes Tempo, rutscht gern.', acc: 14.5, top: 82, grip: 1.4, turn: 0.9, color: 0x1f5fd0 },
-  { id: 'zitteraal', name: 'Zitteraal', info: 'Volles Drehmoment. Schießt aus jeder Kurve.', acc: 18, top: 66, grip: 1.55, turn: 1, color: 0x12b5a6 }
+  { id: 'zitteraal', name: 'Zitteraal', info: 'Volles Drehmoment. Schießt aus jeder Kurve.', acc: 18, top: 66, grip: 1.55, turn: 1, color: 0x12b5a6 },
+  { id: 'brocken', name: 'Brocken', info: 'Riesige Räder, hoher Sitz. Kräftig, aber gemütlich.', acc: 15, top: 58, grip: 1.75, turn: 1.05, color: 0x6cbf2c }
 ];
 
 import { rand } from '../../car_driving_common/js/mathe.js';
@@ -92,6 +93,14 @@ export class World {
     };
     this.pillars = []; this.trees = []; this.obst = new Map();
     const obst = (x, z, r, h) => { const k = Math.floor(x / 16) + ',' + Math.floor(z / 16); if (!this.obst.has(k)) this.obst.set(k, []); this.obst.get(k).push({ x, z, r, h }); };
+    this.decos = pcs.filter(p => TYPES[p.t].deco); const taken = new Set(); this.raketen = new Map(); // je Startrampe: an = angetippt, weg = abgehoben
+    for (const p of this.decos) {
+      const D = TYPES[p.t].deco, m = decoAt(p), c = Math.round(Math.cos(m.ry)), s = Math.round(Math.sin(m.ry)); for (const q of m.cells) taken.add(q.x + ',' + q.z);
+      for (const [bx, bz, hx, hz, h, was] of D.box) { // Quader in alle berührten Felder der Hinderniskarte
+        const o = { x: m.x + bx * c + bz * s, z: m.z - bx * s + bz * c, hx: c ? hx : hz, hz: c ? hz : hx, h: m.y + h }; if (was) { if (!this.raketen.has(p)) this.raketen.set(p, { an: false, weg: false }); o.start = this.raketen.get(p); o.flug = was === 'rakete'; }
+        for (let i = Math.floor((o.x - o.hx) / 16); i <= Math.floor((o.x + o.hx) / 16); i++) for (let j = Math.floor((o.z - o.hz) / 16); j <= Math.floor((o.z + o.hz) / 16); j++) { const k = i + ',' + j; if (!this.obst.has(k)) this.obst.set(k, []); this.obst.get(k).push(o); }
+      }
+    }
     for (const st of this.strips) {
       if (st.solid || TYPES[pcs[st.piece].t].guide) continue;
       let last = -99;
@@ -104,11 +113,16 @@ export class World {
         obst(p[0], p[2], 1, p[1] - 1);
       }
     }
-    const max = GRID * CELL;
-    for (let i = 0; i < 1500 && this.trees.length < 620; i++) {
+    const max = GRID * CELL, salzig = this.track.theme === 'salz';
+    for (const p of this.decos) if (p.t === 'wald') { // dichter Wald, Bäume auf lockerem Raster
+      const m = decoAt(p), w = rand(p.x * 31 + p.z * 17 + 3);
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) { const x = m.x - 27 + i * 9 + (w() - 0.5) * 6, z = m.z - 27 + j * 9 + (w() - 0.5) * 6, s = 0.75 + w() * 0.6, k = w(), a = w() * 6.28; this.trees.push({ x, y: m.y, z, s, k, a, kind: salzig ? (k < 0.75 ? 'busch' : 'aloe') : k < 0.68 ? 'tanne' : 'laub' }); obst(x, z, 0.5 * s, m.y + 6); }
+    }
+    const wild = this.trees.length + 620;
+    for (let i = 0; i < 1500 && this.trees.length < wild; i++) {
       const x = rnd() * (max + 160) - 96, z = rnd() * (max + 160) - 96;
       const clump = Math.sin(x * 0.021 + seed % 7) + Math.cos(z * 0.027 - seed % 5) + Math.sin((x + z) * 0.013);
-      if (clump < 0.15 + rnd() * 0.8 || near(x, z, 15)) continue;
+      if (clump < 0.15 + rnd() * 0.8 || near(x, z, 15) || taken.has(Math.round(x / CELL) + ',' + Math.round(z / CELL))) continue;
       const s = 0.7 + rnd() * 0.8, k = rnd(), a = rnd() * 6.28, salz = this.track.theme === 'salz';
       if (salz && rnd() < 0.6) continue;
       const kind = salz ? (k < 0.22 ? 'busch' : k < 0.45 ? 'aloe' : 'fels') : (k < 0.55 ? 'tanne' : k < 0.88 ? 'laub' : 'fels');
@@ -165,7 +179,7 @@ export class World {
   obstacle(p) {
     const a = Math.floor(p[0] / 16), b = Math.floor(p[2] / 16);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of this.obst.get((a + i) + ',' + (b + j)) || [])
-      if (p[1] < o.h && Math.hypot(p[0] - o.x, p[2] - o.z) < o.r + 1) return o;
+      if (p[1] < o.h && !(o.flug && o.start.weg) && (o.hx ? Math.abs(p[0] - o.x) < o.hx + 1 && Math.abs(p[2] - o.z) < o.hz + 1 : Math.hypot(p[0] - o.x, p[2] - o.z) < o.r + 1)) return o;
     return null;
   }
 }
@@ -362,9 +376,14 @@ export class Car {
 
     const o = w.obstacle(s.p);
     if (o) {
+      if (o.start) o.start.an = true; // Schutzbande oder Gestell der Startrampe angetippt: Die Rakete zündet
       if (spd > 13) return s.wreck('hindernis');
-      const d = V.norm([s.p[0] - o.x, 0, s.p[2] - o.z]);
-      s.p = [o.x + d[0] * (o.r + 1.02), s.p[1], o.z + d[2] * (o.r + 1.02)]; s.v = V.mul(d, 1.5);
+      let d = V.norm([s.p[0] - o.x, 0, s.p[2] - o.z]);
+      if (o.hx) { // Wand: zur nächsten Seite hinaus
+        const a = s.p[0] - o.x, b = s.p[2] - o.z, x = o.hx + 1.02, z = o.hz + 1.02, side = x - Math.abs(a) < z - Math.abs(b); d = side ? [Math.sign(a) || 1, 0, 0] : [0, 0, Math.sign(b) || 1];
+        s.p = side ? [o.x + d[0] * x, s.p[1], s.p[2]] : [s.p[0], s.p[1], o.z + d[2] * z];
+      } else s.p = [o.x + d[0] * (o.r + 1.02), s.p[1], o.z + d[2] * (o.r + 1.02)];
+      s.v = V.mul(d, 1.5);
       s.events.push({ k: 'bump' });
     }
     const m = GRID * CELL + 90;
@@ -401,7 +420,7 @@ export class Bot {
     const tv = Math.min(this.prof[ahead(v * 0.06)], this.prof[i] + 2);
     const inp = { steer: Math.max(-1, Math.min(1, yaw / Math.max(max, 0.05))), throttle: v < tv ? Math.min(1, (tv - v) * 0.6) : 0, brake: v > tv + 0.8 ? Math.min(1, (v - tv) * 0.25) : 0 };
     this.stuck = v < 2 ? this.stuck + DT : 0;
-    if (this.stuck > 3 || c.missed > 0.5 || Math.abs(d) > 40) { this.stuck = 0; c.respawn(true); this.seek(); }
+    if (this.stuck > 3 || c.missed > 0.5 || Math.abs(d) > 40) { if (this.frei) return inp; this.stuck = 0; c.respawn(true); this.seek(); }
     return inp;
   }
   seek() {
@@ -421,9 +440,13 @@ export class Helper extends Bot {
   }
   seek() { super.seek(); this.grace = 4; } // nach dem Zurücksetzen erst einmal sicher auf die Spur bringen
   drive(steer) {
+    // Neben der Strecke auf eine Startrampe zu: freie Fahrt, bis man wieder weg ist
+    const pad = !this.c.onRoad && this.c.w.decos.find(p => { const m = decoAt(p); return p.t === 'rakete' && Math.hypot(m.x - this.c.p[0], m.z - this.c.p[2]) < (this.frei ? 110 : 90) && (this.frei || (m.x - this.c.p[0]) * this.c.f[0] + (m.z - this.c.p[2]) * this.c.f[2] > 0); });
+    this.frei = pad ? (this.frei || 0) + DT : 0; if (this.frei > 25) this.frei = 0;
     const c = this.c, r = c.w.route, n = r.P.length, b = this.input(); if (n < 3 || c.finished) return b;
     const i = this.i, q = V.dot(V.sub(c.p, r.P[i]), r.R[i]), d = Math.max(Math.abs(q), Math.abs(q + V.dot(V.sub(c.f, r.T[i]), r.R[i]) * c.speed * 0.5)), fr = V.dot(c.f, r.R[i]), // d: Abstand zur Mitte, auch der gleich erreichte
       T = TYPES[c.w.track.pieces[c.w.trace.legs[r.leg[i]].i].t];
+    if (this.frei) { b.steer = steer; b.throttle = c.speed < 11 ? 0.6 : 0; b.brake = c.speed > 13 ? 0.4 : 0; this.off = 0; return b; }
     const stunt = T.guide || T.vmin || this.need[i] > 24 || !c.ground, edge = Math.max(0, Math.min(1, (d - 1.4) / 2.2)), out = V.dot(V.sub(c.p, r.P[i]), r.R[i]) * fr > 0 || d > 5;
     this.grace = Math.max(0, this.grace - DT); const bank = r.U[i][1] < 0.97;
     const want = !c.onRoad || this.grace > 0 ? 1 : Math.max(stunt ? 0.85 : bank ? 0.7 : 0.42, out ? edge : edge * 0.7); this.help += (want - this.help) * Math.min(1, DT * 12);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRID, CELL, BLK, LN, KERB_H, V, cleanTrack, traceRoute, blockAt } from './pieces.js';
+import { GRID, CELL, BLK, LN, KERB_H, V, TYPES, cleanTrack, traceRoute, blockAt } from './pieces.js';
 import { World, Car, Bot, Helper, CARS, DT } from './sim.js';
 import { TRACKS } from './tracks.js';
 import { Stage } from './render.js';
@@ -18,12 +18,13 @@ import { loadAssets, QUELLEN } from './assets.js';
 const $ = id => document.getElementById(id);
 const { lies, merke } = speicher('ueberschlag'), store = { get: lies, set: merke };
 const fmt = t => { if (t == null) return '–'; const c = Math.floor(t * 100 + 1e-6); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')},${String(c % 100).padStart(2, '0')}`; };
-const trackKey = t => { let h = 5381; for (const p of t.pieces) for (const c of p.t + p.x + ',' + p.z + p.r + p.l) h = Math.imul(h, 33) ^ c.charCodeAt(0); for (const c of t.land || '') h = Math.imul(h, 33) ^ c.charCodeAt(0); return (h >>> 0).toString(36) + 'L' + t.laps; };
+const trackKey = t => { let h = 5381; for (const p of t.pieces) if (!TYPES[p.t].deco) for (const c of p.t + p.x + ',' + p.z + p.r + p.l) h = Math.imul(h, 33) ^ c.charCodeAt(0); for (const c of t.land || '') h = Math.imul(h, 33) ^ c.charCodeAt(0); return (h >>> 0).toString(36) + 'L' + t.laps; };
 
 await loadAssets(f => { const b = $('bootMsg'); if (b) b.textContent = `Landschaft wird geladen … ${Math.round(f * 100)} %`; });
 const stage = new Stage($('view')), snd = new Sound();
 const opt = Object.assign({ car: 'habicht', track: 'heideblick', rival: 'geist', hq: true, sound: true, music: true, cam: 0, kid: false, retro: false }, store.get('opt', {}));
 const saveOpt = () => store.set('opt', opt);
+stage.beimStart = () => { if (mode !== 'race') return; snd.rakete(); say('Zündung!', 1.6, 'go'); camTrail.sh = 1; };
 snd.on = opt.sound; snd.music = opt.music; stage.setQuality(opt.hq);
 let own = store.get('tracks', []).map(t => ({ ...cleanTrack(t), id: t.id, own: true }));
 const allTracks = () => [...TRACKS, ...own];
@@ -132,7 +133,7 @@ function restart() {
   dropViews(); FX.clear(); me = new Car(world, spec()); drv = new Drive(spec()); meV = new View(spec()); meV.snap(me); me.key = trackKey(track) + (opt.kid ? 'k' : ''); helper = opt.kid ? new Helper(me) : null; document.body.classList.toggle('kid', !!opt.kid);
   rival = bot = ghost = null; rec = [];
   const best = store.get('best', {})[me.key];
-  if (opt.rival === 'rivale' && targets) { const s = { ...CARS[(CARS.indexOf(spec()) + 2) % 4] }; rival = new Car(world, s); bot = opt.kid ? new Helper(rival) : new Bot(rival, 0.96); rival.p = V.mad(rival.p, V.cross(rival.f, rival.u), 3); me.p = V.mad(me.p, V.cross(me.f, me.u), -3); meV.b = null; meV.snap(me); rivV = new View(s); rivV.snap(rival); }
+  if (opt.rival === 'rivale' && targets) { const s = { ...CARS[(CARS.indexOf(spec()) + 2) % CARS.length] }; rival = new Car(world, s); bot = opt.kid ? new Helper(rival) : new Bot(rival, 0.96); rival.p = V.mad(rival.p, V.cross(rival.f, rival.u), 3); me.p = V.mad(me.p, V.cross(me.f, me.u), -3); meV.b = null; meV.snap(me); rivV = new View(s); rivV.snap(rival); }
   if (opt.rival === 'geist') { const g = store.get('ghost.' + me.key, null); if (g?.d?.length > 2) { ghost = g; ghV = new View(CARS.find(c => c.id === g.car) || CARS[0], true); } }
   countdown = 3.2; acc = 0; paused = false; endT = 0; lastBeep = 4; camTrail = {}; $('result').hidden = true; $('pause').hidden = true; $('msg').textContent = ''; $('best').textContent = fmt(best?.t); if (opt.kid) toast('Du lenkst nur: links und rechts. Gas und Bremse macht das Auto.');
   $('laps').hidden = track.laps < 2; for (const k in keys) keys[k] = 0; daumen.loslassen(); document.activeElement?.blur?.();
@@ -268,8 +269,8 @@ for (const id of ['camSel', 'pCam']) { $(id).replaceChildren(...ORDER.map(k => n
 const on = (id, f) => $(id).addEventListener('click', f);
 on('mGo', () => startRace(allTracks().find(t => t.id === opt.track)));
 on('mEdit', () => { const t = allTracks().find(x => x.id === opt.track); edit({ ...t, name: t.own ? t.name : t.name + ' (Kopie)', pieces: t.pieces }); });
-on('mNew', () => { edit({ name: 'Meine Strecke', theme: 'heide', laps: 1, pieces: [] }); $('eHelp').hidden = !!store.get('hilfe', 0); });
-on('eHelpOk', () => { $('eHelp').hidden = true; store.set('hilfe', 1); }); on('eDraft', () => edit(store.get('draft', null)));
+on('mNew', () => { edit({ name: 'Meine Strecke', theme: 'heide', laps: 1, pieces: [] }); $('eHelp').hidden = !!store.get('hilfe2', 0); });
+on('eHelpOk', () => { $('eHelp').hidden = true; store.set('hilfe2', 1); }); on('eDraft', () => edit(store.get('draft', null)));
 on('edOpen', () => { const t = allTracks().find(x => x.id === $('edSel').value); edit({ ...t, name: t.own ? t.name : t.name + ' (Kopie)', pieces: t.pieces }); });
 const HB = ['go', 'car', 'track', 'edit', 'set'], HF = { go: () => startRace(allTracks().find(t => t.id === opt.track) || TRACKS[0]), car: () => view('car'), track: () => menu(), edit: () => view('edit'), set: () => view('set') };
 HB.forEach((k, i) => { const b = $('h_' + k); on('h_' + k, () => { snd.init(); snd.tone(520, 0.08, 0.12); HF[k](); }); for (const n of ['pointerenter', 'focus']) b.addEventListener(n, () => homeS.select(i)); for (const n of ['pointerleave', 'blur']) b.addEventListener(n, () => homeS.select(-1)); });
@@ -290,7 +291,7 @@ on('shareCopy', async () => { try { await navigator.clipboard.writeText($('share
 on('shareLoad', () => { try { ed.importCode($('shareTxt').value); $('shareBox').hidden = true; toast('Strecke geladen.'); } catch { $('shareMsg').textContent = 'Das ist kein gültiger Streckencode.'; } });
 $('srcList').replaceChildren(...QUELLEN.map(([a, b, u]) => { const l = document.createElement('li'), h = document.createElement('b'), k = document.createElement('a'); h.textContent = a; k.href = u; k.target = '_blank'; k.rel = 'noopener'; k.textContent = b; l.append(h, k); return l; }));
 on('oSrc', () => $('srcBox').hidden = false); on('srcClose', () => $('srcBox').hidden = true);
-on('eMenuB', () => $('eMenu').hidden = !$('eMenu').hidden); on('eMenuOk', () => $('eMenu').hidden = true); for (const id of ['eNew', 'eShare', 'eExit', 'eSave', 'eTest']) on(id, () => $('eMenu').hidden = true); on('eTools', () => { const o = $('eSide').classList.toggle('open'); $('eTools').setAttribute('aria-expanded', o); });
+on('eMenuB', () => $('eMenu').hidden = !$('eMenu').hidden); on('eMenuOk', () => $('eMenu').hidden = true); for (const id of ['eNew', 'eShare', 'eExit', 'eSave', 'eTest']) on(id, () => $('eMenu').hidden = true);
 addEventListener('pointerdown', () => snd.init(), { once: true });
 if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch');
 

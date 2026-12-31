@@ -40,6 +40,13 @@ export class Sound {
     set(this.wg.gain, Math.min(0.3, (v / 80) ** 2 * 0.4)); set(this.wf.frequency, 300 + v * 14);
     set(this.gg.gain, c.ground && !c.onRoad ? Math.min(0.5, v * 0.02) : c.ground ? Math.min(0.12, v * 0.002) : 0);
   }
+  // Raketenstart: tiefes Grollen, das anschwillt und in der Ferne verklingt
+  rakete() {
+    if (!this.c) return; const c = this.c, t = c.currentTime; for (const [typ, f0, f1, vol] of [['lowpass', 90, 420, 1], ['bandpass', 500, 1500, 0.35]]) {
+      const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.loop = true; b.type = typ; b.frequency.setValueAtTime(f0, t); b.frequency.linearRampToValueAtTime(f1, t + 3); b.frequency.exponentialRampToValueAtTime(70, t + 13);
+      g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol * 0.35, t + 1.4); g.gain.linearRampToValueAtTime(vol, t + 3); g.gain.exponentialRampToValueAtTime(0.001, t + 14); s.connect(b).connect(g).connect(this.one); s.start(t); s.stop(t + 14.1);
+    }
+  }
   hit(f, dur, vol, q = 1) {
     if (!this.c) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.nb; b.type = 'lowpass'; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(60, t + dur); b.Q.value = q;

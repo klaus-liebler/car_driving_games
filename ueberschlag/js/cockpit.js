@@ -9,7 +9,8 @@ const SEAT = {
   habicht: { eye: [0, 0.97, 0.36], pitch: -0.1, turn: 0.85, mirror: [0, 1.085, 0.82, 0.17], screen: [0, 0.79, 0.985, 0.215, 0.1, -0.5] },
   kiesel: { eye: [0.34, 1.17, -0.2], pitch: -0.07, turn: 1.9, rim: 0.86, wheel: 0.52, dash: 0.62, head: 0.3 },
   donnerkeil: { eye: [0.35, 1.1, -0.42], pitch: -0.06, turn: 2.1, rim: 1, wheel: 0.52, dash: 0.62, head: 0 },
-  zitteraal: { eye: [0.33, 0.95, -0.2], pitch: -0.06, turn: 1.3, rim: 0.72, wheel: 0.52, dash: 0.62, head: 0.16 }
+  zitteraal: { eye: [0.33, 0.95, -0.2], pitch: -0.06, turn: 1.3, rim: 0.72, wheel: 0.52, dash: 0.62, head: 0.16 },
+  brocken: { eye: [0.28, 1.78, -0.2], pitch: -0.12, turn: 1.9, rim: 0.86, wheel: 0.52, dash: 0.62, head: 0.3 }
 };
 
 function grain() {
@@ -47,6 +48,9 @@ const PANELS = {
   },
   zitteraal(g, W, H, s) { // flaches Band: Leistung nach rechts, Rückgewinnung nach links
     text(g, s.v, W / 2, 96, 132, '#eafcff', 800); text(g, 'km/h', W / 2, 176, 24, '#79a6ad'); powBar(g, 40, 206, W - 80, 18, 0.25, s.pow, '#eafcff'); text(g, s.gear, 62, 96, 60, '#79a6ad');
+  },
+  brocken(g, W, H, s) { // Baustellenuhr: Tempo groß, Leistung als dicker Balken
+    dial(g, 134, 130, 118, s.kmh / 240, seq(9, 30), { red: 0.85, needle: '#a6f04a' }); text(g, 'km/h', 134, 196, 20, '#b9b2a2'); text(g, s.v, W - 120, 84, 104, '#fff', 800); powBar(g, W - 226, 158, 206, 30, 0.25, s.pow, '#a6f04a'); text(g, s.gear, W - 120, 224, 44, '#ffc93c', 800);
   }
 };
 

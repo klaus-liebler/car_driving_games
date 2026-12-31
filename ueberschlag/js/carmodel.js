@@ -22,6 +22,8 @@ export const SHAPES = {
     cab: [[-1.95, .5, .82], [-1.2, .68, 1.06], [-.3, .74, 1.17], [.4, .74, 1.1], [1, .7, .88], [1.55, .56, .62]], roof: [-1.1, .1], wz: [-1.36, 1.4], wr: .37, wing: 'none', bar: true
   }
 };
+// Brocken: nur für den Innenraum gebraucht, deshalb die hochgesetzte Kabine des Kiesels
+SHAPES.brocken = { ...SHAPES.kiesel, body: SHAPES.kiesel.body.map(([z, w, a, b, c]) => [z, w * 0.78, a + 0.62, b + 0.62, c + 0.62]), cab: SHAPES.kiesel.cab.map(([z, w, h]) => [z, w * 0.82, h + 0.62]) };
 const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 export function dense(st, per) {
   const out = []; for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < per; k++) out.push(st[i].map((_, j) => cr(st[Math.max(0, i - 1)][j], st[i][j], st[i + 1][j], st[Math.min(st.length - 1, i + 2)][j], k / per)));
@@ -59,10 +61,37 @@ function photoCar(spec, D, M, ghost) {
   g.userData = { body, wheels, r: D.r, rear, wheel, shell }; return g;
 }
 
+// Kiesel, Donnerkeil, Zitteraal, Brocken: Netze mit Texturen aus auto_<name>.json (Quellen und Lizenzen in assets.js)
+function meshCar(spec, D, M, ghost) {
+  const id = spec.id, g = new THREE.Group(), body = new THREE.Group(), T = n => A['auto_' + n] || null; g.add(body);
+  D.geo ||= Object.fromEntries(Object.entries(D.parts).map(([k, o]) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(dec(o.p, Int16Array), v => v / 8000), 3)); q.setAttribute('normal', new THREE.BufferAttribute(dec(o.n, Int8Array), 3, true)); q.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(dec(o.t, Int16Array), v => v / 4000), 2)); q.setIndex(new THREE.BufferAttribute(dec(o.i, o.b ? Uint32Array : Uint16Array), 1)); return [k, q]; }));
+  const P = (color, roughness, metalness = 0, x = {}) => M({ color, roughness, metalness, side: THREE.DoubleSide, ...x }), yg = id === 'donnerkeil' || id === 'zitteraal';
+  const tyre = yg ? P(0xb0b0b0, .85, 0, { map: T('reifen'), normalMap: T('reifen_n') }) : id === 'kiesel' ? P(0x55524e, .85, 0, { map: T('kiesel_rad') }) : P(0xb8b4ae, .9, 0, { map: T('brocken_rad'), normalMap: T('brocken_rad_n') });
+  const glow = P(0x5a0508, .4, 0, { emissive: 0xff1a1a, emissiveIntensity: 1.2 }), inner = P(0xffffff, yg ? .42 : .55, yg ? .35 : .25, { map: T((yg ? 'donnerkeil' : id) + '_t') });
+  if (id === 'donnerkeil' && !ghost) { inner.emissive.set(0xffffff); inner.emissiveMap = T('donnerkeil_l'); inner.emissiveIntensity = 1.2; }
+  const mats = { paint: P(spec.color, id === 'brocken' ? .45 : .28, .4, { map: id === 'kiesel' ? T('kiesel_ao') : id === 'brocken' ? T('brocken_lack') : null, clearcoat: 1, clearcoatRoughness: .06 }), tex: inner, tyre, glass: P(0x0b1014, .03, 0, { transparent: true, opacity: .68, clearcoat: 1 }), panel: P(0x2b3436, .34, .75), rear: glow, front: P(0x222222, .4, 0, { emissive: 0xdfeaff, emissiveIntensity: 4 }) };
+  const put = (k, p) => { const m = k.split('.')[1], o = new THREE.Mesh(D.geo[k], mats[m]); o.castShadow = !ghost && m !== 'glass'; o.receiveShadow = !ghost; o.userData.keep = true; p.add(o); return o; };
+  const shell = []; for (const k in D.geo) if (k.startsWith('body.')) shell.push(put(k, body));
+  const lamp = (w, h, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), m); o.position.set(x, y, z); body.add(o); shell.push(o); };
+  for (const q of [-1, 1]) for (const [w, h, m, x, y, z] of LAMPEN[id] || []) lamp(w, h, mats[m], q * x, y, D['l' + m] ??= tiefe(D, x, y, z));
+  const wheels = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'].map(n => {
+    const c = D.wheels[n], h = new THREE.Group(), s = new THREE.Group(), a = new THREE.Group(); h.position.set(...c); a.rotation.y = c[0] > 0 ? 0 : Math.PI; h.add(s); s.add(a);
+    for (const k in D.geo) if (k.startsWith('wheel.')) put(k, a); g.add(h); return { h, s, front: n.includes('Front') };
+  });
+  // Haube und Kabinenmaß für den Blick aus dem Cockpit
+  const S = SHAPES[id], st = dense(S.body, 5), zc = S.cab[S.cab.length - 1][0], at = z => { let i = 1; while (i < st.length - 1 && st[i][0] < z) i++; const a = st[i - 1], b = st[i], t = (z - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * t); };
+  const hood = new THREE.Mesh(loft([at(zc - .02), ...st.filter(r => r[0] > zc)].map(bodyRing)), M({ color: spec.color, metalness: .35, roughness: .32, clearcoat: 1 })); hood.visible = false; body.add(hood);
+  g.userData = { body, wheels, r: D.r, rear: glow, shell, hood, base: Math.min(...S.cab.map(c => at(c[0])[3])) - .02 }; return g;
+}
+// Leuchten: Breite, Höhe, Art, x, y, Seite (1 vorn, -1 hinten). Die Tiefe folgt der Karosserie
+const LAMPEN = { kiesel: [[.16, .06, 'rear', .42, .86, -1], [.1, .07, 'front', .38, .98, 1]], brocken: [[.05, .2, 'rear', .66, 1.62, -1], [.12, .07, 'front', .5, 1.52, 1]], donnerkeil: [[.26, .035, 'rear', .72, .84, -1], [.2, .03, 'front', .7, .68, 1]] };
+const tiefe = (D, x, y, q) => { let z = 0; for (const k in D.geo) if (k.startsWith('body.')) { const a = D.geo[k].attributes.position.array; for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - x - .05) < .07 && Math.abs(a[i + 1] - y) < .07) z = Math.max(z, a[i + 2] * q); } return ((z || 1.5) - .03) * q; };
+
 export function buildCar(spec, ghost) {
   const S = SHAPES[spec.id], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const M = o => ghost ? new THREE.MeshStandardMaterial({ color: 0xbfefff, emissive: 0x4fd0ff, emissiveIntensity: .35, transparent: true, opacity: .32, depthWrite: false }) : new THREE.MeshPhysicalMaterial(o);
   if (spec.id === 'habicht' && A.auto_habicht) return photoCar(spec, A.auto_habicht, M, ghost);
+  if (A['auto_' + spec.id]) return meshCar(spec, A['auto_' + spec.id], M, ghost);
   const paint = M({ color: spec.color, metalness: .35, roughness: .32, clearcoat: 1, clearcoatRoughness: .06 });
   const glass = M({ color: 0x0a0f16, metalness: .2, roughness: .05, clearcoat: 1 });
   const dark = M({ color: 0x15171b, roughness: .7 }), rim = M({ color: 0x8d939b, metalness: .85, roughness: .3 }), tyre = M({ color: 0x111214, roughness: .9 });

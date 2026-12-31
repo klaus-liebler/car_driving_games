@@ -76,7 +76,7 @@ export class Home {
   open(spec) {
     this.on = true; this.g.visible = true; this.st.setTheme('heide'); this.st.buildTrack(this.world); this.setCar(spec); this.view = 'main'; this.cam = null;
     // Zwei Computerfahrer drehen im Hintergrund ihre Runden
-    this.bots = [0, 1].map(i => { const s = CARS[(CARS.indexOf(spec) + 1 + i) % 4], c = new Car(this.world, s), b = new Bot(c, 0.92), g = buildCar(s); g.matrixAutoUpdate = false; this.g.add(g); for (let k = 0; k < (i ? 9 : 1.5) / DT; k++) this.drive({ c, b }); return { c, b, g, r: 0 }; }); this.acc = 0;
+    this.bots = [0, 1].map(i => { const s = CARS[(CARS.indexOf(spec) + 1 + i) % CARS.length], c = new Car(this.world, s), b = new Bot(c, 0.92), g = buildCar(s); g.matrixAutoUpdate = false; this.g.add(g); for (let k = 0; k < (i ? 9 : 1.5) / DT; k++) this.drive({ c, b }); return { c, b, g, r: 0 }; }); this.acc = 0;
   }
   drive({ c, b }) { c.step(b.input()); if (c.events.some(e => e.k === 'respawn')) b.seek(); c.events.length = 0; }
   close() { if (!this.on) return; this.on = false; this.g.visible = false; for (const b of this.bots) { b.g.removeFromParent(); b.g.traverse(o => { if (!o.userData.keep) o.geometry?.dispose(); o.material?.dispose(); }); } this.bots = []; }

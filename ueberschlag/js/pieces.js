@@ -4,7 +4,7 @@ export const CELL = 32;      // Kantenlänge einer Rasterzelle in Metern
 export const LEVEL = 8;      // Höhe einer Etage
 export const HALF = 6;       // halbe Fahrbahnbreite
 export const GRID = 28;      // Zellen je Kartenseite
-export const MAXLEVEL = 3;
+export const MAXLEVEL = 5;
 export const ROAD_Y = 0.12;
 export const KERB_H = 0.05;   // höchste Stelle eines Curbs über dem Asphalt
 // Breite des Randstreifens neben dem Asphalt: in engen Stuntteilen schmal, damit sich nichts überschneidet
@@ -71,8 +71,7 @@ function jump(gap) {
   };
 }
 
-const LOOP_R = 11;
-const loopPath = (() => {
+const looping = LOOP_R => {
   const a = 1.5 * CELL, c = 2 * PI * LOOP_R, L = 2 * a + c, off = 5.6, zc = Z0 + a;
   return {
     len: L, step: 1.2,
@@ -84,7 +83,8 @@ const loopPath = (() => {
       return { p: [off * Math.cos(p / 2), LOOP_R * (1 - Math.cos(p)), zc + LOOP_R * Math.sin(p)], up: [0, Math.cos(p), -Math.sin(p)], hw: 5 };
     }
   };
-})();
+};
+const loopPath = looping(11), loopBig = looping(15);
 
 const corkPath = (() => {
   const L = 4 * CELL, r = 5.5;
@@ -99,6 +99,9 @@ const corkPath = (() => {
 
 const wave = (n, h, k) => ({ len: n * CELL, step: 2, f: u => ({ p: [0, h * (1 - Math.cos(k * PI * u)) / 2, Z0 + n * CELL * u], up: UP }) });
 const sbend = { len: 102, step: 2.5, f: u => ({ p: [CELL * quint(u), 0, Z0 + 3 * CELL * u], up: UP }) };
+// Wendel: Kurve, die dabei eine Etage steigt. Vier davon übereinander ergeben einen Turm
+const helix = q => { const c = curve(2, 10); return { ...c, f: u => { const o = c.f(u), h = LEVEL * (1 - Math.cos(PI * u)) / 2; return { p: [o.p[0] * q, o.p[1] + h, o.p[2]], up: [o.up[0] * q, o.up[1], o.up[2]] }; } }; };
+const narrow = { len: 3 * CELL, step: 3, f: u => ({ p: [0, 0, Z0 + 3 * CELL * u], up: UP, hw: lerp(HALF, 3.4, smooth(Math.min(u, 1 - u) * 5)) }) };
 const crossB = { len: CELL, step: 4, f: u => ({ p: [Z0 + CELL * u, 0, 0], up: UP }) };
 
 // v: Tempo, das der Computerfahrer hier höchstens anpeilt (m/s)
@@ -118,10 +121,32 @@ export const TYPES = {
   j1:     { ports: io(3), paths: [jump(1)], v: 35, vmin: 28, solid: true },
   j2:     { ports: io(4), paths: [jump(2)], v: 44, vmin: 38, solid: true },
   loop:   { ports: io(3), paths: [loopPath], v: 38, vmin: 30, guide: 1, must: true },
+  loop2:  { ports: io(3), paths: [loopBig], v: 45, vmin: 37, guide: 1, must: true },
+  jr:     { ports: io(4), paths: [jump(2)], v: 44, vmin: 38, solid: true, feuer: true },
+  cu:     { ports: [{ c: [0, 0], d: 2, l: 0 }, { c: [1, 1], d: 1, l: 1 }], paths: [helix(1)], v: 38, kerb: true },
+  cur:    { ports: [{ c: [0, 0], d: 2, l: 0 }, { c: [-1, 1], d: 3, l: 1 }], paths: [helix(-1)], v: 38, kerb: true },
+  welle:  { ports: io(3), paths: [wave(3, 1.5, 6)], v: 30, solid: true },
+  eng:    { ports: io(3), paths: [narrow], v: 50 },
   cork:   { ports: io(4), paths: [corkPath], v: 38, vmin: 30, guide: 1, must: true, rings: true },
   tun:    { ports: io(2), paths: [line(2)], tunnel: true },
   x:      { ports: [...io(1), { c: [0, 0], d: 3, l: 0 }, { c: [0, 0], d: 1, l: 0 }], paths: [line(1), crossB] }
 };
+// Kulissen: stehen neben der Strecke auf ebenem Boden. w, d: Zellen, h: Höhe in Metern, front zeigt nach +z.
+// box: Hindernisse [x, z, halbe Breite, halbe Tiefe, Höhe] um die Mitte der Grundfläche
+const kulisse = (w, d, h, box) => ({ ports: [], paths: [], deco: { w, d, h, box } });
+Object.assign(TYPES, {
+  tribuene:  kulisse(2, 1, 15, [[0, -2, 27, 9.5, 14]]),
+  haus:      kulisse(1, 1, 11, [[0, 0, 7, 5.5, 10]]),
+  hochhaus:  kulisse(1, 1, 52, [[0, 0, 9.5, 9.5, 50]]),
+  halle:     kulisse(2, 1, 13, [[0, -1, 22, 10.5, 12]]),
+  ladepark:  kulisse(2, 1, 8, [[-20, 0, .6, 5, 7], [0, 0, .6, 5, 7], [20, 0, .6, 5, 7]]),
+  wald:      kulisse(2, 2, 18, []),
+  rakete:    kulisse(2, 2, 74, [[0, 0, 4.7, 4.7, 40, 'rakete'], [-13, 0, 4, 4, 60, 'gestell'], [-4.5, 0, 14.2, 9.7, 1.6, 'bande'], [24, -16.5, 3.4, 9, 9], [-22, 15, 4.5, 3, 4], [22, 22, 0.3, 0.3, 17], [-24, 22, 0.3, 0.3, 17], [-24, -24, 0.3, 0.3, 17]]),
+  riesenrad: kulisse(2, 1, 46, [[0, 5, 11, 1.2, 8], [0, -5, 11, 1.2, 8], [0, 11, 3, 1.5, 3]]),
+  wasserturm: kulisse(1, 1, 30, [[0, 0, 5, 5, 29]]),
+  flutlicht: kulisse(1, 1, 27, [[0, 0, 1, 1, 26]]),
+  windrad:   kulisse(1, 1, 58, [[0, 0, 1.6, 1.6, 42]])
+});
 export const TYPE_KEYS = Object.keys(TYPES);
 
 // Baukasten-Einträge: Teil + Anschluss, an dem eingefahren wird
@@ -149,8 +174,23 @@ export const PALETTE = [
   { id: 'j1', t: 'j1', p: 0, name: 'Sprung', g: 'Höhe und Stunts' },
   { id: 'j2', t: 'j2', p: 0, name: 'Weitsprung', g: 'Höhe und Stunts' },
   { id: 'loop', t: 'loop', p: 0, name: 'Looping', g: 'Höhe und Stunts' },
-  { id: 'cork', t: 'cork', p: 0, name: 'Schraube', g: 'Höhe und Stunts' }
+  { id: 'cork', t: 'cork', p: 0, name: 'Schraube', g: 'Höhe und Stunts' },
+  { id: 'loop2', t: 'loop2', p: 0, name: 'Riesenlooping', g: 'Höhe und Stunts' },
+  { id: 'jr', t: 'jr', p: 0, name: 'Feuerring', g: 'Höhe und Stunts' },
+  { id: 'welle', t: 'welle', p: 0, name: 'Wellenbahn', g: 'Höhe und Stunts' },
+  { id: 'eng', t: 'eng', p: 0, name: 'Schmale Brücke', g: 'Höhe und Stunts' },
+  { id: 'wl', t: 'cu', p: 0, name: 'Wendel links hoch', g: 'Wendeln' },
+  { id: 'wr', t: 'cur', p: 0, name: 'Wendel rechts hoch', g: 'Wendeln' },
+  { id: 'vl', t: 'cur', p: 1, name: 'Wendel links runter', g: 'Wendeln' },
+  { id: 'vr', t: 'cu', p: 1, name: 'Wendel rechts runter', g: 'Wendeln' },
+  ...[['tribuene', 'Tribüne'], ['wald', 'Wald'], ['rakete', 'Raketen-Startrampe'], ['haus', 'Haus'], ['hochhaus', 'Hochhaus'], ['halle', 'Werkstatt'], ['ladepark', 'Solar-Ladepark'], ['riesenrad', 'Riesenrad'], ['wasserturm', 'Wasserturm'], ['flutlicht', 'Flutlicht'], ['windrad', 'Windrad']].map(([t, name]) => ({ id: t, t, p: 0, name, g: 'Kulissen' }))
 ];
+// Welche Teile an derselben Einfahrt füreinander einspringen, wenn man ein Teil dreht: [Teil, Einfahrt]
+export function variants(t, k) {
+  if (t === 'cu' || t === 'cur') { const o = t === 'cu' ? 'cur' : 'cu'; return k ? [[o, 1], [o, 0], [t, 0]] : [[o, 0], [o, 1], [t, 1]]; }
+  if (t === 'ess' || t === 'essr') return [[t === 'ess' ? 'essr' : 'ess', k]];
+  return /^(c|b)\d$|^ramp$/.test(t) ? [[t, k ^ 1]] : [];
+}
 // Versatz nach rechts ist ein gespiegeltes eigenes Teil
 TYPES.essr = {
   kerb: true,
@@ -177,6 +217,18 @@ export function placeAt(type, port, cur) {
   const r = (cur.d + 2 - p.d + 8) % 4;
   const c = rotCell(p.c, r);
   return { t: type, x: cur.x - c[0], z: cur.z - c[1], r, l: cur.l - p.l };
+}
+
+// Um die eigene Mitte drehen: r ist die neue Richtung
+export function turned(pc, r = (pc.r + 1) % 4) {
+  const mid = p => { const o = occupancy(p), a = o.map(c => c.x), b = o.map(c => c.z); return [Math.min(...a) + Math.max(...a), Math.min(...b) + Math.max(...b)]; };
+  const n = { ...pc, r }, a = mid(pc), b = mid(n); n.x += Math.round((a[0] - b[0]) / 2); n.z += Math.round((a[1] - b[1]) / 2); return n;
+}
+// Mitte der Grundfläche einer Kulisse in Metern, dazu ihre Zellen
+export function decoAt(pc) {
+  const D = TYPES[pc.t].deco, c = [];
+  for (let x = 0; x < D.w; x++) for (let z = 0; z < D.d; z++) { const q = rotCell([x, z], pc.r); c.push({ x: pc.x + q[0], z: pc.z + q[1] }); }
+  const m = rotCell([(D.w - 1) / 2, (D.d - 1) / 2], pc.r); return { x: (pc.x + m[0]) * CELL, y: pc.l * LEVEL, z: (pc.z + m[1]) * CELL, cells: c, ry: pc.r * PI / 2 };
 }
 
 // ---- Abtastung ---------------------------------------------------------------
@@ -218,7 +270,7 @@ export function samplePiece(pc) {
 export const BLK = 2 * CELL;
 export const LN = GRID / 2 + 1;   // Ecken je Seite
 export const MAXLAND = 3;
-export const maxLevel = land => land ? MAXLEVEL + 2 : MAXLEVEL;
+export const maxLevel = land => land ? MAXLEVEL + 1 : MAXLEVEL;
 const corner = (land, i, j) => land.charCodeAt(j * LN + i) - 48;
 const flatLand = '0'.repeat(LN * LN);
 const wv = t => (1 - Math.cos(PI * t)) / 2;
@@ -279,6 +331,7 @@ export function cleanLand(land) {
 // Was auf dem Gelände liegen darf: Ebenen tragen alles. Auf einem Hang liegt nur die Rampe,
 // gerade hangauf oder hangab. Geraden dürfen auf Höhe der Oberkante über den Hang hinausführen.
 export function landWhy(pc, occ, land) {
+  if (TYPES[pc.t].deco) return occ.every(c => { const b = blockAt(land, c.x, c.z); return b.flat && b.lo === pc.l; }) ? null : 'Kulissen brauchen ebenen Boden.';
   if (!land) return null;
   let cells = occ;
   if (TYPES[pc.t].paths[0].strips) { // Sprung: auch das Loch zwischen den Schanzen prüfen
@@ -299,6 +352,7 @@ export function landWhy(pc, occ, land) {
 // Belegte Zellen mit Höhenbereich, lokal zwischengespeichert
 const occCache = new Map();
 export function occupancy(pc) {
+  const D = TYPES[pc.t].deco; if (D) return decoAt(pc).cells.map(c => ({ ...c, lo: pc.l * LEVEL, hi: pc.l * LEVEL + D.h }));
   const key = pc.t + pc.r;
   let o = occCache.get(key);
   if (!o) {
@@ -312,9 +366,13 @@ export function occupancy(pc) {
           c.lo = Math.min(c.lo, p[1]); c.hi = Math.max(c.hi, p[1]); m.set(x + ',' + z, c);
         }
       });
+    if (TYPES[pc.t].paths[0].strips) { // Flugbahn über der Lücke freihalten; eine Straße am Boden darunter ist erlaubt
+      const [a, b] = piecePorts({ t: pc.t, x: 0, z: 0, r: pc.r, l: 0 }), n = Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+      for (let k = 1; k < n; k++) m.set('g' + k, { x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n, lo: 5.3, hi: 12, gap: true });
+    }
     o = [...m.values()]; occCache.set(key, o);
   }
-  return o.map(c => ({ x: c.x + pc.x, z: c.z + pc.z, lo: c.lo + pc.l * LEVEL, hi: c.hi + pc.l * LEVEL }));
+  return o.map(c => ({ x: c.x + pc.x, z: c.z + pc.z, lo: c.lo + pc.l * LEVEL, hi: c.hi + pc.l * LEVEL, ...(c.gap && { gap: true }) }));
 }
 const CLEAR = 5;
 export function overlaps(occA, occB) {
@@ -330,7 +388,7 @@ export function whyNot(pieces, pc, land) {
   if (ports.some(p => p.l > max)) return `Höher als Etage ${max} geht es nicht.`;
   if (occ.some(c => c.x < 0 || c.z < 0 || c.x >= GRID || c.z >= GRID)) return 'Hier endet das Baugelände.';
   if (pc.t === 'start' && pieces.some(q => q.t === 'start')) return 'Es gibt schon einen Start.';
-  for (const q of pieces) if (overlaps(occ, occupancy(q))) return 'Hier steht schon ein Teil.';
+  for (const q of pieces) { const o = occupancy(q); if (overlaps(occ, o)) return 'Hier steht schon ein Teil.'; if ((TYPES[pc.t].deco || TYPES[q.t].deco) && [...occ, ...o].some(a => a.gap) && overlaps(occ.map(c => ({ ...c, lo: 0 })), o.map(c => ({ ...c, lo: 0 })))) return 'Unter einem Sprung ist kein Platz für Kulissen.'; }
   return landWhy(pc, occ, land);
 }
 
@@ -370,15 +428,15 @@ export function openEnds(pieces) {
 }
 
 // Sucht einen kurzen Weg vom offenen Ende zurück zum Start (Dijkstra über Teile)
-export function autoClose(pieces, land) {
+export function autoClose(pieces, land, ziel) { // ziel: anderer Zeiger {x,z,d,l} statt der Startlinie
   const max = maxLevel(land);
   const tr = traceRoute(pieces);
   if (tr.status !== 'open' || !tr.end) return null;
   const st = piecePorts(pieces.find(p => p.t === 'start'))[0];
-  const goal = key(st.x, st.z, (st.d + 2) % 4, st.l);
+  const goal = ziel ? key(ziel.x, ziel.z, ziel.d, ziel.l) : key(st.x, st.z, (st.d + 2) % 4, st.l), Z = ziel || st;
   const moves = [['s1', 0, 1], ['c2', 0, 3.6], ['c2', 1, 3.6], ['c3', 0, 5.6], ['c3', 1, 5.6], ['c1', 0, 4], ['c1', 1, 4], ['ramp', 0, 3], ['ramp', 1, 3], ['ess', 0, 4], ['essr', 0, 4]];
   const occs = pieces.map(occupancy);
-  const est = c => Math.abs(c.x - st.x) + Math.abs(c.z - st.z) + Math.abs(c.l - st.l) * 2;
+  const est = c => Math.abs(c.x - Z.x) + Math.abs(c.z - Z.z) + Math.abs(c.l - Z.l) * 2;
   const open = [{ cur: tr.end, cost: 0, f: 0, par: null }], done = new Set();
   let n = 0;
   while (open.length && n++ < 20000) {
@@ -415,6 +473,20 @@ export function chain(start, ids, land) {
     pieces.push(pc);
   }
   return pieces;
+}
+
+// Kulissen passend zur Strecke aufstellen. spec: "tribuene@loop wald rakete@jr": Kulisse, dahinter das Teil, an dem sie stehen soll
+export function schmuck(pieces, land, spec) {
+  const out = [...pieces], weg = pieces.filter(p => !TYPES[p.t].deco), nr = {}, list = spec.trim().split(/\s+/), mid = p => { const o = occupancy(p); return [o.reduce((s, c) => s + c.x, 0) / o.length, o.reduce((s, c) => s + c.z, 0) / o.length]; };
+  list.forEach((w, n) => {
+    const [t, bei] = w.split('@'), hits = bei ? weg.filter(p => p.t === bei) : [], k = nr[w] = (nr[w] ?? -1) + 1, m = mid(hits.length ? hits[k % hits.length] : weg[Math.floor((n * 0.618 % 1) * weg.length)]); let best = null;
+    for (let x = Math.floor(m[0]) - 7; x <= m[0] + 7; x++) for (let z = Math.floor(m[1]) - 7; z <= m[1] + 7; z++) for (let r = 0; r < 4; r++) {
+      const p = { t, x, z, r, l: blockAt(land, x, z).lo }, a = decoAt(p), dx = m[0] - a.x / CELL, dz = m[1] - a.z / CELL, d = Math.hypot(dx, dz) || 1, c = d - 1.6 * (dx * DIRS[r][0] + dz * DIRS[r][1]) / d;
+      if ((!best || c < best.c) && !whyNot(out, p, land)) best = { c, p };
+    }
+    if (best) out.push(best.p);
+  });
+  return out;
 }
 
 // ---- Teilen-Code -----------------------------------------------------------------
