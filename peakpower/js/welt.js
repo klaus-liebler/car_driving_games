@@ -20,7 +20,8 @@ const HIMMEL = {
   klar: { w: 0.331, k: 1.55, sonne: 0xffe6c4, si: 5.4, luft: [0.42, 0.55, 0.74], glut: [1.05, 0.88, 0.68], dichte: 0.00028, exp: 0.86, boden: [0.13, 0.13, 0.08], bild: 0.6005 },
   abend: { w: 0.195, k: 2.5, sonne: 0xffd2a0, si: 5.6, luft: [0.40, 0.50, 0.70], glut: [1.25, 0.86, 0.55], dichte: 0.00026, exp: 0.84, boden: [0.15, 0.14, 0.12], bild: 0.5996 }
 };
-const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, luft: { value: new THREE.Vector3() }, glut: { value: new THREE.Vector3() }, dichte: { value: 0.0002 }, tal: { value: 0 }, zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, mitte: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, nahD: { value: 36 }, halmB: { value: 0.0011 } };
+const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, luft: { value: new THREE.Vector3() }, glut: { value: new THREE.Vector3() }, dichte: { value: 0.0002 }, tal: { value: 0 }, zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, mitte: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, nahD: { value: 36 }, halmB: { value: 0.0011 }, kiesT: { value: new THREE.Vector4(1, 1, 1, 1) } }; // Schotter: Farbton und Anteil der groben Flecken
+
 
 // Luftperspektive mit Höhenabnahme und Sonnenglut. Jedes Material der Welt läuft hier durch.
 export const luft = luftperspektive({ U, tal: 'tal', abnahme: 0.0022, glut: 0.35, blau: 1.45, extraZuerst: true, schluessel: (m, _, nr) => 'w' + (m.userData.key || nr), kopf: 'uniform vec3 sunD,luft,glut,mitte,sunC;uniform float dichte,tal,zeit;' });
@@ -59,10 +60,10 @@ export class Welt {
     // Gelände: 8 Lagen, nach Höhenbild ineinander verzahnt, zwei Kachelgrößen, Fels von drei Seiten projiziert
     const gel = this.gm = new THREE.MeshStandardMaterial({ roughness: 1 });
     luft(gel, s => {
-      s.uniforms.tF = { value: A.boden }; s.uniforms.tN = { value: A.bodenN };
+      s.uniforms.tF = { value: A.boden }; s.uniforms.tN = { value: A.bodenN }; s.uniforms.kiesT = U.kiesT;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wa,wb,li;varying vec4 vA,vB,vL;varying vec3 vGN,vGP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=wa;vB=wb;vL=li;vGN=normal;vGP=position;');
       s.fragmentShader = patch(s.fragmentShader, [['#include <common>', `#include <common>
-        precision highp sampler2DArray;uniform sampler2DArray tF,tN;varying vec4 vA,vB,vL;varying vec3 vGN,vGP;vec3 gNo;float gRa,gSu;
+        precision highp sampler2DArray;uniform sampler2DArray tF,tN;uniform vec4 kiesT;varying vec4 vA,vB,vL;varying vec3 vGN,vGP;vec3 gNo;float gRa,gSu;
         void lage(float k,vec2 p,float sk,float fern,out vec3 c,out vec3 n){vec2 a=p*sk,b=mat2(.8,.6,-.6,.8)*p*sk*.17;c=mix(texture(tF,vec3(a,k)).rgb,texture(tF,vec3(b,k)).rgb,fern);n=mix(texture(tN,vec3(a,k)).rgb,texture(tN,vec3(b,k)).rgb,fern*.7);n.xy=n.xy*2.-1.;}`],
       ['#include <map_fragment>', `
         #ifdef EINFACH
@@ -76,8 +77,8 @@ export class Welt {
           // Waldboden ist sehr feinkörnig: größere Kachel und weichere Bildstufe, sonst krabbeln die Punkte beim Fahren
           float we=i==1?2.:i==0||i==6||i==2?1.7:1.25;if(i==1)sk*=.62;
           vec3 c=f?textureGrad(tF,vec3(pf*sk,i),fx*sk*we,fy*sk*we).rgb:textureGrad(tF,vec3(P*sk,i),gx.xz*sk*we,gy.xz*sk*we).rgb;
-          if(i==0)c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));else if(i==1)c=mix(textureLod(tF,vec3(P*sk,1.),5.).rgb,c,.55),c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));else if(i==2)c*=mix(.75,1.2,gm);else if(i==4)c*=.89;else if(i==5){c*=.9;if(j==0)gRa=.3;}else if(i==6)c=mix(c*vec3(1.2,1.12,.98),textureGrad(tF,vec3(P*.31,2.),gx.xz*.5,gy.xz*.5).rgb*vec3(1.02,.98,.9),smoothstep(.42,.6,textureGrad(tN,vec3(P*.047,2.),gx.xz*.047,gy.xz*.047).b));
-          col+=c*b;sm+=b;}
+          if(i==0)c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));else if(i==1)c=mix(textureLod(tF,vec3(P*sk,1.),5.).rgb,c,.55),c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));else if(i==2)c*=mix(.75,1.2,gm);else if(i==4)c*=.89;else if(i==5){c*=.9;if(j==0)gRa=.3;}else if(i==6)c=mix(c*vec3(1.2,1.12,.98),textureGrad(tF,vec3(P*.31,2.),gx.xz*.5,gy.xz*.5).rgb*vec3(1.02,.98,.9),kiesT.w*smoothstep(.42,.6,textureGrad(tN,vec3(P*.047,2.),gx.xz*.047,gy.xz*.047).b));
+          if(i==6)c*=kiesT.rgb;col+=c*b;sm+=b;}
         col/=max(sm,.01);float na=vL.w;col*=mix(1.,.45,na);float fel=w[3]+w[7]+w[2]*.6+.25*w[4];col*=mix(1.,mix(.5,1.35,g3),fel*.8);diffuseColor.rgb=col;gNo=N0;gSu=vL.x*(1.-vL.y);
         #else
         vec3 N0=normalize(vGN);float ent=length(vViewPosition);float fe=mix(.22,.8,smoothstep(12.,110.,ent));vec2 P=vGP.xz;
@@ -93,7 +94,7 @@ export class Welt {
         vec3 col=vec3(0.);vec3 dn=vec3(0.);float sm=0.,ra=0.;
         for(int i=0;i<8;i++){if(w[i]<.012)continue;float b=max(H[i]-top+.2,0.);if(b<=0.)continue;vec3 c=C[i];float r=.95;
           if(i==0){c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));}else if(i==1){c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));}else if(i==2)c*=mix(.75,1.2,gm);else if(i==3)c*=mix(vec3(.62,.62,.64),vec3(1.12,1.08,1.02),smoothstep(.3,.7,gm));
-          else if(i==4){c*=mix(.84,.94,gm)*vec3(.97,.985,1.);r=.6;}else if(i==5){c*=.9;r=.16;}else if(i==6){c=mix(c*vec3(1.2,1.12,.98),texture(tF,vec3(P*.31,2.)).rgb*vec3(1.02,.98,.9),smoothstep(.42,.6,texture(tN,vec3(P*.047,2.)).b));r=.8;}
+          else if(i==4){c*=mix(.84,.94,gm)*vec3(.97,.985,1.);r=.6;}else if(i==5){c*=.9;r=.16;}else if(i==6){c=mix(c*vec3(1.2,1.12,.98),texture(tF,vec3(P*.31,2.)).rgb*vec3(1.02,.98,.9),kiesT.w*smoothstep(.42,.6,texture(tN,vec3(P*.047,2.)).b));r=.8;c*=kiesT.rgb;}
           col+=c*b;dn+=D[i]*b;ra+=r*b;sm+=b;}
         col/=sm;dn/=sm;gRa=ra/sm;float na=vL.w;col*=mix(1.,.45,na);gRa=mix(gRa,.42,na);
         float wf=smoothstep(60.,420.,ent),fel=w[3]+w[7]+w[2]*.6+.25*w[4];vec3 g3=texture(tN,vec3(vGP.zy*.011,3.)).rgb*ax.x+texture(tN,vec3(P*.011,3.)).rgb*ax.y+texture(tN,vec3(vGP.xy*.011,3.)).rgb*ax.z,g4=texture(tN,vec3(vGP.zy*.0024,7.)).rgb*ax.x+texture(tN,vec3(P*.0024,7.)).rgb*ax.y+texture(tN,vec3(vGP.xy*.0024,7.)).rgb*ax.z;
@@ -157,7 +158,7 @@ export class Welt {
   // Eine neue Bergwelt aufbauen
   setze(b) {
     this.b = b; this.wo = null; const T = HIMMEL[b.def.himmel], g = this.land; g.traverse(o => { if (o.geometry && !o.userData.teil) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.clear();
-    U.sunD.value.set(...b.sun); U.luft.value.set(...T.luft); U.glut.value.set(...T.glut); U.dichte.value = T.dichte; U.tal.value = -30; U.sunC.value.set(T.sonne).multiplyScalar(T.si / 5);
+    U.sunD.value.set(...b.sun); U.luft.value.set(...T.luft); U.glut.value.set(...T.glut); U.dichte.value = T.dichte; U.kiesT.value.set(...(b.def.kies || [1, 1, 1, 1])); U.tal.value = -30; U.sunC.value.set(T.sonne).multiplyScalar(T.si / 5);
     const u = this.hu; u.map.value = A['himmel_' + b.def.himmel]; u.w.value = T.w; u.k.value = T.k; u.dreh.value = b.def.sonne[0] * Math.PI / 180 - (T.bild - 0.5) * 2 * Math.PI; u.boden.value.set(...T.boden); if (b.def.schnee < 0.6) u.boden.value.set(0.22, 0.23, 0.25);
     this.sonne.color.set(T.sonne); this.sonne.intensity = T.si; this.r.toneMappingExposure = T.exp;
     this.env?.dispose(); this.env = this.pm.fromScene(this.envS, 0, 0.1, 100); this.szene.environmentIntensity = 1; this.himmelL.color.setRGB(T.luft[0], T.luft[1], T.luft[2]).multiply(new THREE.Color(0.9, 1, 1.18)); this.himmelL.groundColor.setRGB(...u.boden.value.toArray()); this.licht();
@@ -200,7 +201,7 @@ export class Welt {
   stufen(x, z, L) { for (const k of L) { const d = Math.max(0, Math.hypot(k.x - x, k.z - z) - 50), l = d < [30, 60, 110][this.stufe] ? 0 : d < [130, 300, 300][this.stufe] ? 1 : 2; if (k.l !== l) { k.l = l; k.m.geometry = k.geo[l]; } } }
   // Umland der Region: Quadratringe, die am Kartenrand beginnen und nach außen gröber werden
   ringe() {
-    const b = this.b, m = 58, K = 62, U0 = 4 * m, p = [], I = [], R = [0]; for (let k = 1, d = 8; k < K; k++, d *= 1.072) R.push(R[k - 1] + d);
+    const b = this.b, m = 58, K = b.strasse ? 70 : 62, U0 = 4 * m, p = [], I = [], R = [0]; for (let k = 1, d = 8; k < K; k++, d *= 1.072) R.push(R[k - 1] + d);
     for (let k = 0; k < K; k++) for (let i = 0; i < U0; i++) { const s = (i / m) | 0, t = (i % m) / m * 2 - 1, f = 1 + R[k] / b.hx, e = [[t, -1], [1, t], [-t, 1], [-1, -t]][s], x = e[0] * b.hx * f, z = b.hx + e[1] * b.hx * f; let y; if (k) y = b.fern(x, z); else { y = 1e9; const q = s & 1; for (let a = -36; a <= 36; a += 3) y = Math.min(y, b.hoehe(q ? x : x + a, q ? z + a : z)); y -= 0.3; } p.push(x, y, z); if (k) { const a = (k - 1) * U0 + i, c = (k - 1) * U0 + (i + 1) % U0; I.push(a, c, a + U0, c, c + U0, a + U0); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(I); return g;
   }
@@ -243,12 +244,12 @@ export class Welt {
   }
   halmZelle(i, j) {
     const k = i * 4096 + j; let L = this.hz.get(k); if (L) return L; L = []; const b = this.b, r = rand(i * 5381 + j * 1777 + 3), Q = 6;
-    for (let n = 0; n < 270; n++) { const x = (i + r()) * Q, z = (j + r()) * Q, q = r(), s = r(), a = r(), f = r(); if (Math.abs(x) > b.hx - 2 || z < b.z0 + 2 || z > b.Z1 - 2) continue; const w = (Math.round((z - b.z0) / C) * b.nx + Math.round((x + b.hx) / C)) * 8, wi = (b.W[w] + b.W[w + 1] * 0.13 + b.W[w + 7] * 0.35 + b.W[w + 6] * 0.1 + b.W[w + 2] * 0.05 - (b.W[w + 4] + b.W[w + 5]) * 0.6) / 255, t = b.tiefe(x, z), uf = t && t.d > -0.75 && b.W[w + 4] < 60 ? Math.max(0, b.N.n(x / 4.1 + 7, z / 4.1) + 0.25) : 0; if (q > wi + uf || (t && t.d > -0.07)) continue; if (b.brueckeBei(x, z, 0.4)) continue; L.push(x, b.hoehe(x, z) - 0.02, z, 0.1 + 0.2 * s * s + uf * 0.3 + 0.09 * Math.max(0, b.N.n(x / 7, z / 7)), a * 6.28, f, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
+    for (let n = 0; n < 270; n++) { const x = (i + r()) * Q, z = (j + r()) * Q, q = r(), s = r(), a = r(), f = r(); if (Math.abs(x) > b.hx - 2 || z < b.z0 + 2 || z > b.Z1 - 2) continue; const w = (Math.round((z - b.z0) / C) * b.nx + Math.round((x + b.hx) / C)) * 8, wi = (b.W[w] + b.W[w + 1] * 0.13 + b.W[w + 7] * 0.35 + b.W[w + 6] * 0.1 + b.W[w + 2] * 0.05 - (b.W[w + 4] + b.W[w + 5]) * 0.6) / 255, t = b.tiefe(x, z), uf = t && t.d > -0.75 && b.W[w + 4] < 60 ? Math.max(0, b.N.n(x / 4.1 + 7, z / 4.1) + 0.25) : 0; if (q > wi + uf || (t && t.d > -0.07)) continue; if (b.brueckeBei(x, z, 0.4) || b.strAb?.(x, z) < 5) continue; L.push(x, b.hoehe(x, z) - 0.02, z, 0.1 + 0.2 * s * s + uf * 0.3 + 0.09 * Math.max(0, b.N.n(x / 7, z / 7)), a * 6.28, f, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
     if (this.hz.size > 500) this.hz.clear(); L = new Float32Array(L); this.hz.set(k, L); return L;
   }
   krautZelle(i, j) {
     const k = i * 4096 + j; let L = this.kz.get(k); if (L) return L; L = []; const b = this.b, r = rand(i * 7349 + j * 913 + 17), Q = 6;
-    for (let n = 0; n < 30; n++) { const x = (i + r()) * Q, z = (j + r()) * Q, a = r(), s = r(), q = r(), f = r(); if (Math.abs(x) > b.hx - 2 || z < b.z0 + 2 || z > b.Z1 - 2) continue; const o = (Math.round((z - b.z0) / C) * b.nx + Math.round((x + b.hx) / C)), w = o * 8, wi = b.W[w] / 255, wa = b.W[w + 1] / 255, sc = b.W[w + 7] / 255, ks = b.W[w + 6] / 255; if (q > wi + wa * 0.4 + sc * 0.6 + ks * 0.12) continue; const t = b.tiefe(x, z); if (t && t.d > -0.08) continue; if (b.brueckeBei(x, z, 0.3)) continue;
+    for (let n = 0; n < 30; n++) { const x = (i + r()) * Q, z = (j + r()) * Q, a = r(), s = r(), q = r(), f = r(); if (Math.abs(x) > b.hx - 2 || z < b.z0 + 2 || z > b.Z1 - 2) continue; const o = (Math.round((z - b.z0) / C) * b.nx + Math.round((x + b.hx) / C)), w = o * 8, wi = b.W[w] / 255, wa = b.W[w + 1] / 255, sc = b.W[w + 7] / 255, ks = b.W[w + 6] / 255; if (q > wi + wa * 0.4 + sc * 0.6 + ks * 0.12) continue; const t = b.tiefe(x, z); if (t && t.d > -0.08) continue; if (b.brueckeBei(x, z, 0.3) || b.strAb?.(x, z) < 5.5) continue;
       let c, g; if (wa > wi) { c = f < 0.6 ? 6 + (f < 0.3 ? 1 : 0) : f < 0.7 ? 4 : 0; g = c > 5 ? 0.5 + s * 0.5 : 0.6 + s * 0.5; } else { if (f > 0.55) continue; c = f < 0.07 ? 5 : f < 0.14 ? 4 : f < 0.4 ? 0 : 3; g = 0.45 + s * 0.45; } L.push(x, b.hoehe(x, z) - 0.05, z, g, a * 6.28, c, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
     if (this.kz.size > 900) this.kz.clear(); this.kz.set(k, L); return L;
   }
@@ -257,9 +258,21 @@ export class Welt {
     const b = this.b, box = (w, h, d, x, y, z, uv = 1) => { const g = new THREE.BoxGeometry(w, h, d), U0 = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < U0.count; i++) { const a = Math.abs(N.getX(i)), c = Math.abs(N.getY(i)), L = [P.getX(i), P.getY(i), P.getZ(i)], lang = w >= d && w >= h ? 0 : d >= h ? 2 : 1, q = a > 0.5 ? [2, 1] : c > 0.5 ? [0, 2] : [0, 1], o = q[0] === lang ? q[1] : q[0]; U0.setXY(i, (L[lang] + x * 0.37 + z * 0.61) * 0.5 * uv, (L[o] + z * 1.37 + x) * 0.42 * uv); } g.translate(x, y, z); return g; };
     for (const q of b.bruecken) { const T = [], L = 2 * q.hl; for (let i = 0; i < L / 0.3; i++) T.push(box(2 * q.hw + (i % 3) * 0.05, 0.09, 0.27, (i * 7 % 5 - 2) * 0.012, -0.005 + (i * 13 % 4) * 0.004, -q.hl + 0.15 + i * 0.3)); for (const s of [-1, 1]) { T.push(box(0.24, 0.24, L, s * (q.hw - 0.12), 0.14, 0)); T.push(box(0.4, 0.5, L, s * 1.5, -0.3, 0)); for (let k = -1; k <= 1; k += 0.5) T.push(box(0.14, 1.15, 0.14, s * (q.hw + 0.05), 0.5, k * (q.hl - 0.3))); T.push(box(0.1, 0.12, L, s * (q.hw + 0.05), 1.02, 0)); T.push(box(0.09, 0.1, L, s * (q.hw + 0.05), 0.6, 0)); T.push(box(2 * q.hw + 0.9, 1.6, 0.7, 0, -0.92, s * (q.hl - 0.9))); }
       const m = new THREE.Mesh(mergeGeometries(T), this.holz); m.position.set(q.x, q.y, q.z); m.rotation.y = Math.atan2(-q.tz, q.tx); m.castShadow = m.receiveShadow = true; this.land.add(m); }
+    if (b.strasse) { this.fahnen = []; return this.tore(box); }
     this.fahnen = (b.gip || [b.gipfel]).map(G => this.fahne(G, box)); if (!b.region) return;
     // Aussichtspunkte: Bank und Wegweiser
     for (const q of b.aus) { const T = [box(1.9, 0.07, 0.46, 0, 0.47, 0), box(1.9, 0.34, 0.06, 0, 0.8, -0.24), box(0.1, 0.96, 0.1, -0.75, 0.42, -0.22), box(0.1, 0.96, 0.1, 0.75, 0.42, -0.22), box(0.1, 0.46, 0.1, -0.75, 0.2, 0.17), box(0.1, 0.46, 0.1, 0.75, 0.2, 0.17), box(0.12, 2.7, 0.12, 1.75, 1.3, -0.2), box(1.15, 0.27, 0.05, 2.15, 2.35, -0.11), box(0.95, 0.24, 0.05, 1.4, 2.0, -0.11)], m = new THREE.Mesh(mergeGeometries(T), this.holz), x = q.x - 2.6, z = q.z - 1.2; m.position.set(x, b.hoehe(x, z), z); m.rotation.y = 0.5; m.castShadow = m.receiveShadow = true; this.land.add(m); }
+  }
+  // Start- und Zieltor über der Straße, rot-weiße Leitpfosten an den Kehren
+  tore(box) {
+    const b = this.b, neu = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; this.land.add(o); return o; };
+    for (const t of b.tore) {
+      const T = []; for (const e of [0, 1]) { const f = t.f[e], h = 5.6 + t.y - f.y, g = box(0.26, h + 0.6, 0.26, 0, h / 2 - 0.3, 0), q = box(0.7, 0.35, 1.5, 0, 0.1, 0); for (const k of [g, q]) k.rotateY(t.a).translate(f.x, f.y, f.z); T.push(g, q); } for (const y of [4.2, 5.55]) T.push(box(12.2, 0.16, 0.16, 0, y, 0).rotateY(t.a).translate(t.x, t.y, t.z)); neu(mergeGeometries(T), this.stahl);
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 112; const g = c.getContext('2d'); g.fillStyle = '#f2c414'; g.fillRect(0, 0, 1024, 112); for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) for (const x of [0, 800]) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x + i * 28, j * 28, 28, 28); } g.fillStyle = '#12191b'; g.font = '700 96px "Barlow Condensed", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.t, 512, 60);
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; for (const s of [0, Math.PI]) neu(new THREE.PlaneGeometry(11.6, 1.24).translate(0, 4.88, 0.1).rotateY(t.a + s).translate(t.x, t.y, t.z), luft(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.7 })));
+    }
+    const P = [], F = []; for (const [y, h, f] of [[0.35, 1, [0.85, 0.85, 0.82]], [0.72, 0.22, [0.62, 0.05, 0.04]]]) { const g = new THREE.CylinderGeometry(f[1] < 0.2 ? 0.056 : 0.05, f[1] < 0.2 ? 0.056 : 0.05, h, 8).translate(0, y, 0); g.setAttribute('color', new THREE.Float32BufferAttribute(Array(g.attributes.position.count).fill(f).flat(), 3)); P.push(g); }
+    const im = new THREE.InstancedMesh(mergeGeometries(P), luft(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), b.leit.length); im.frustumCulled = false; im.castShadow = true; const m = new THREE.Matrix4(); b.leit.forEach((q, i) => im.setMatrixAt(i, m.makeTranslation(q.x, q.y, q.z))); this.land.add(im);
   }
   // Steinmann mit Mast und Fahne
   fahne(G, box) {

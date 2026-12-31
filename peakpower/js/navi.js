@@ -2,7 +2,7 @@
 // Danach kostet eine neue Route fast nichts, egal wohin man abkommt. Ohne Grafik, läuft auch in Node.
 import { glatt as ss } from '../../car_driving_common/js/mathe.js';
 export class Navi {
-  constructor(berg) { this.b = berg; const r = this.r = berg.raster(); 
+  constructor(berg) { this.b = berg; if (berg.strasse) return; const r = this.r = berg.raster(); 
     // Abstand zur Schluchtkante: zwei Zellen Rand kosten extra, damit Brücken gerade angefahren werden
     const ka = r.kante = new Uint8Array(r.n); for (let j = 2; j < r.h - 2; j++) for (let i = 2; i < r.w - 2; i++) { const o = j * r.w + i; if (!r.tw[o]) continue; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) ka[o + a + b * r.w] = 1; }
     if (berg.region) return; // große Karte: Felder erst bei Bedarf und häppchenweise, siehe suche() und arbeite()

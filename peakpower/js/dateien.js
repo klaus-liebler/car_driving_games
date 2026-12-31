@@ -5,6 +5,8 @@ const GEMEINSAM = ['wiese', 'wald', 'fels', 'schnee', 'schrofen', 'schindel', 'h
 export const QUELLEN = [
   ['Böden, Fels, Schnee, Himmel, Tannen, Kräuter, Steine, Totholz, Holz, Schindeln und Mauerwerk der Hütten', 'Poly Haven, CC0. Für das Spiel vereinfacht, farblich angepasst und zu Bildtafeln verarbeitet.', 'https://polyhaven.com/license'],
   ['Wanderer, Kühe, Schafe, Ziegen und Hunde', 'Microsoft Rocketbox, Copyright (c) 2020 Microsoft, MIT-Lizenz. Für das Spiel vereinfacht, Wanderer mit eigenen Rucksäcken, Tiere mit eigenen Bewegungen.', 'https://github.com/microsoft/Microsoft-Rocketbox'],
+  ['Wolkenkehren: Höhendaten', 'U.S. Geological Survey, 3D Elevation Program, gemeinfrei. Für das Spiel vereinfacht.', 'https://www.usgs.gov/3d-elevation-program'],
+  ['Wolkenkehren: Straßenverlauf', '© OpenStreetMap-Mitwirkende, über Overture Maps, Open Database License (ODbL).', 'https://www.openstreetmap.org/copyright'],
   ['Technik', 'Three.js, MIT-Lizenz', 'https://threejs.org']
 ];
 export const A = {};

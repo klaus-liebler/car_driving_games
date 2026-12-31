@@ -1,0 +1,5 @@
+// Testfahrer auf der Passstraße: node passfahrt.mjs <Fahrzeugnummer> [Tempo]
+import fs from 'fs';import {Pass,PassNavi} from '../js/pass.js';import {Auto,AUTOS,Lotse} from '../js/sim.js';const L=n=>JSON.parse(fs.readFileSync(new URL('../assets/'+n+'.json',import.meta.url)));
+const t0=Date.now(),b=await Pass.lade(L('pass'),L('felsen')),n=new PassNavi(b),s=AUTOS[+process.argv[2]||0],a=new Auto(b,s),l=new Lotse(a,+process.argv[3]||1);l.route=()=>n.route(n.gipfel,a.p[0],a.p[2]);const lz=Date.now()-t0;let ev={},mv=0,mx=0,k=0;for(let i=0;i<360;i++)a.schritt({});
+while(!a.fertig&&a.zeit<900&&Date.now()-t0<75000){a.schritt(l.eingabe());mv=Math.max(mv,a.tempo);mx=Math.max(mx,a.stAb);for(const e of a.ev){const c=e.k;ev[c]=(ev[c]||0)+1;if(c!=='schlag'&&c!=='gipfel')console.log('  ',c,a.zeit|0,'s bei',b.strasse[a.st][3]|0,'m vor Ziel')}a.ev.length=0;if(l.ab>12&&k++%240===0)l.neuerWeg()}
+console.log(s.name,'laden',lz,'ms',a.fertig,'Zeit',a.zeit.toFixed(0),'s Rest',b.strasse[a.st][3]|0,'m Hm',a.hoch|0,'/',b.rise|0,'Akku',a.akku.toFixed(2),'vmax',(mv*3.6|0)+' km/h','weiteste Abweichung',mx.toFixed(1),'Resets',a.ruecks,JSON.stringify(ev),((Date.now()-t0)/1000|0)+' s');
