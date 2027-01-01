@@ -1,6 +1,7 @@
 // Autos: aus Querschnitten gezogene Karosserien, eigene Entwürfe.
 import * as THREE from 'three';
 import { A } from './assets.js';
+import { kapriole } from './kapriole.js';
 
 // Stationen entlang z (hinten nach vorn): [z, halbe Breite, Unterkante, Schulterhöhe, Oberkante]
 // Kabine: [z, halbe Breite unten, Dachhöhe]
@@ -24,6 +25,11 @@ export const SHAPES = {
 };
 // Brocken: nur für den Innenraum gebraucht, deshalb die hochgesetzte Kabine des Kiesels
 SHAPES.brocken = { ...SHAPES.kiesel, body: SHAPES.kiesel.body.map(([z, w, a, b, c]) => [z, w * 0.78, a + 0.62, b + 0.62, c + 0.62]), cab: SHAPES.kiesel.cab.map(([z, w, h]) => [z, w * 0.82, h + 0.62]) };
+// Kapriole: ebenfalls nur für den Innenraum
+SHAPES.kapriole = {
+  body: [[-2.67, .86, .36, .78, .83], [-2.4, .92, .3, .86, .93], [-1.7, .95, .23, .91, 1], [-.5, .96, .22, .9, .97], [.7, .955, .22, .88, .96], [1.5, .955, .22, .85, .93], [2.1, .93, .25, .81, .87], [2.36, .89, .3, .76, .8]],
+  cab: [[-1.7, .8, 1], [-1.2, .84, 1.34], [-.6, .85, 1.4], [0, .85, 1.38], [.3, .84, 1.28], [.9, .8, .91]], roof: [-1.2, .2], wz: [-1.473, 1.473], wr: .345
+};
 const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 export function dense(st, per) {
   const out = []; for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < per; k++) out.push(st[i].map((_, j) => cr(st[Math.max(0, i - 1)][j], st[i][j], st[i + 1][j], st[Math.min(st.length - 1, i + 2)][j], k / per)));
@@ -136,6 +142,7 @@ export function buildCar(spec, ghost) {
   const S = SHAPES[spec.id], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const M = o => ghost ? new THREE.MeshStandardMaterial({ color: 0xbfefff, emissive: 0x4fd0ff, emissiveIntensity: .35, transparent: true, opacity: .32, depthWrite: false }) : new THREE.MeshPhysicalMaterial(o);
   if (spec.id === 'habicht' && A.auto_habicht) return photoCar(spec, A.auto_habicht, M, ghost);
+  if (spec.id === 'kapriole' && A.auto_kapriole) return kapriole(spec, A.auto_kapriole, M, ghost);
   if (A['auto_' + spec.id]) return meshCar(spec, A['auto_' + spec.id], M, ghost);
   const paint = M({ color: spec.color, metalness: .35, roughness: .32, clearcoat: 1, clearcoatRoughness: .06 });
   const glass = M({ color: 0x0a0f16, metalness: .2, roughness: .05, clearcoat: 1 });

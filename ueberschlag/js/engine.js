@@ -7,7 +7,8 @@ export const MOTORS = {
   kiesel: { t: 1.1, f0: 150, f1: 1750, mix: [['triangle', 1, 0.42], ['sine', 2.98, 0.17], ['sine', 7.1, 0.06], ['sawtooth', 0.5, 0.05]], inv: 1900, cut: 6500, gain: 0.8 },
   donnerkeil: { t: 1.7, f0: 42, f1: 560, mix: [['sawtooth', 1, 0.26], ['sawtooth', 1.009, 0.22], ['sine', 0.5, 0.42], ['triangle', 3, 0.16], ['sine', 8.05, 0.08]], inv: 720, cut: 2600, gain: 1.25 },
   zitteraal: { t: 1.3, f0: 95, f1: 1245, mix: [['sine', 1, 0.5], ['triangle', 2.02, 0.22], ['sine', 6.1, 0.12], ['sawtooth', 0.5, 0.1]], inv: 1500, cut: 5200, gain: 1 },
-  brocken: { t: 2.6, f0: 34, f1: 430, mix: [['sawtooth', 1, 0.24], ['triangle', 2.01, 0.3], ['sine', 0.5, 0.45], ['sine', 11.2, 0.07]], inv: 560, cut: 2200, gain: 1.3 }
+  brocken: { t: 2.6, f0: 34, f1: 430, mix: [['sawtooth', 1, 0.24], ['triangle', 2.01, 0.3], ['sine', 0.5, 0.45], ['sine', 11.2, 0.07]], inv: 560, cut: 2200, gain: 1.3 },
+  kapriole: { t: 2.1, f0: 48, f1: 690, mix: [['sine', 1, 0.5], ['triangle', 2, 0.24], ['sine', 0.5, 0.34], ['sine', 7.04, 0.08], ['sawtooth', 1.007, 0.07]], inv: 880, cut: 2900, gain: 1.05 }
 };
 const REGEN = 160; // kW, höchstens beim Bremsen
 export class Drive {

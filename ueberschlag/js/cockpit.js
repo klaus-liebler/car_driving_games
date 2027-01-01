@@ -10,7 +10,8 @@ const SEAT = {
   kiesel: { eye: [0.34, 1.17, -0.2], pitch: -0.07, turn: 1.9, rim: 0.86, wheel: 0.52, dash: 0.62, head: 0.3 },
   donnerkeil: { eye: [0.35, 1.1, -0.42], pitch: -0.06, turn: 2.1, rim: 1, wheel: 0.52, dash: 0.62, head: 0 },
   zitteraal: { eye: [0.33, 0.95, -0.2], pitch: -0.06, turn: 1.3, rim: 0.72, wheel: 0.52, dash: 0.62, head: 0.16 },
-  brocken: { eye: [0.28, 1.78, -0.2], pitch: -0.12, turn: 1.9, rim: 0.86, wheel: 0.52, dash: 0.62, head: 0.3 }
+  brocken: { eye: [0.28, 1.78, -0.2], pitch: -0.12, turn: 1.9, rim: 0.86, wheel: 0.52, dash: 0.62, head: 0.3 },
+  kapriole: { eye: [0.36, 1.17, -0.3], pitch: -0.07, turn: 2.4, rim: 1, wheel: 0.5, dash: 0.62, head: 0.12, leder: [0x5a3c22, 0x8a6a48] }
 };
 
 function grain() {
@@ -51,6 +52,12 @@ const PANELS = {
   },
   brocken(g, W, H, s) { // Baustellenuhr: Tempo groß, Leistung als dicker Balken
     dial(g, 134, 130, 118, s.kmh / 240, seq(9, 30), { red: 0.85, needle: '#a6f04a' }); text(g, 'km/h', 134, 196, 20, '#b9b2a2'); text(g, s.v, W - 120, 84, 104, '#fff', 800); powBar(g, W - 226, 158, 206, 30, 0.25, s.pow, '#a6f04a'); text(g, s.gear, W - 120, 224, 44, '#ffc93c', 800);
+  },
+  kapriole(g, W, H, s) { // Bandtacho wie bei großen Wagen der Siebziger, darunter Leistung
+    const x0 = 46, x1 = W - 50, at = v => x0 + (x1 - x0) * v / 280; g.fillStyle = '#e9dfc6'; g.fillRect(16, 20, W - 32, 124); g.strokeStyle = '#2a2118';
+    for (let v = 0; v <= 280; v += 10) { const l = v % 40 ? 14 : 28; g.lineWidth = v % 40 ? 2 : 4; g.beginPath(); g.moveTo(at(v), 136); g.lineTo(at(v), 136 - l); g.stroke(); if (!(v % 40)) text(g, String(v), at(v), 84, 30, '#2a2118'); }
+    text(g, 'km/h', W / 2, 42, 20, '#6a5a44'); g.fillStyle = '#e0431c'; g.fillRect(at(Math.min(282, s.kmh)) - 4, 24, 8, 116);
+    text(g, s.gear, 54, 198, 62, '#ffc93c', 800); powBar(g, 104, 178, 250, 34, 0.25, s.pow, '#ffb04a'); text(g, s.pow < 0 ? 'lädt' : 'Leistung', 229, 232, 20, '#b9b2a2'); text(g, s.kw, W - 76, 190, 46, s.pow < 0 ? '#35e0c0' : '#fff'); text(g, 'kW', W - 76, 230, 20, '#b9b2a2');
   }
 };
 
@@ -83,7 +90,7 @@ export class Cockpit {
   interior(spec) {
     const S = this.S, H = SHAPES[spec.id], cab = dense(H.cab, 6), end = H.cab[H.cab.length - 1], [ex, ey, ez] = S.eye, st = dense(H.body, 5), gr = grain(); gr.repeat.set(6, 6); this.gr = gr;
     const at = (l, z) => { let i = 1; while (i < l.length - 1 && l[i][0] < z) i++; const a = l[i - 1], b = l[i], t = (z - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * t); };
-    const base = this.car.userData.base, soft = this.mat(0x1b1c1f, 0.92, { bumpMap: gr, bumpScale: 0.6 }), hard = this.mat(0x0d0e10, 0.6), cloth = this.mat(0x2a2b2e, 1), trim = this.mat(spec.color, 0.45, { metalness: 0.2 }), metal = this.mat(0x9aa0a6, 0.32, { metalness: 0.9 });
+    const base = this.car.userData.base, soft = this.mat(S.leder?.[0] ?? 0x1b1c1f, 0.92, { bumpMap: gr, bumpScale: 0.6 }), hard = this.mat(0x0d0e10, 0.6), cloth = this.mat(S.leder?.[1] ?? 0x2a2b2e, 1), trim = this.mat(spec.color, 0.45, { metalness: 0.2 }), metal = this.mat(0x9aa0a6, 0.32, { metalness: 0.9 });
     const v3 = p => new THREE.Vector3(...p), tube = (pts, r, m, n = 24) => this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v3)), n, r, 10), m);
     const ring = (z, grow) => cabRing(base, grow)(at(cab, z)), rf = S.head, zc = end[0], zf = ez + S.dash, half = at(st, ez + 0.4)[1] - 0.06;
     // Dach, Dachrahmen und Säulen folgen genau der Kabinenform. on: Punkt auf der Kabine beim Winkelschritt k (0 bis 16)

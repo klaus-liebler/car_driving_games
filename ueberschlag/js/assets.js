@@ -14,7 +14,7 @@ export const QUELLEN = [
 export const A = {};
 const COLOR = ['asphalt', 'beton', 'wiese_a', 'wiese_b', 'wiese_c', 'salz', 'fels', 'stein_a', 'stein_b', 'trees1', 'trees2', 'grass'];
 const DATA = [...COLOR.map(n => n + '_n'), 'sky_heide', 'sky_salz', 'sky_nacht'];
-const AUTOS = ['kiesel', 'donnerkeil', 'zitteraal', 'brocken'].map(n => 'auto_' + n);
+const AUTOS = ['kiesel', 'donnerkeil', 'zitteraal', 'brocken', 'kapriole'].map(n => 'auto_' + n);
 const LACK = ['donnerkeil_t', 'donnerkeil_l', 'reifen', 'kiesel_t', 'kiesel_ao', 'kiesel_rad', 'brocken_t', 'brocken_lack', 'brocken_rad'].map(n => 'auto_' + n), LACK_N = ['auto_reifen_n', 'auto_brocken_rad_n'];
 export async function loadAssets(progress) {
   const L = new THREE.ImageLoader(), jobs = [...COLOR, ...DATA, ...LACK, ...LACK_N].map(n => async () => { setzeTextur(A, n, await L.loadAsync(bildort(n, GEMEINSAM)), { srgb: COLOR.includes(n) || LACK.includes(n), form: n.startsWith('sky') ? himmelsbild : null }); });

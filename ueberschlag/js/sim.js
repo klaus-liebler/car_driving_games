@@ -11,7 +11,8 @@ export const CARS = [
   { id: 'kiesel', name: 'Kiesel', info: 'Kleiner Stromer, leicht, klebt in Kurven.', acc: 13.5, top: 62, grip: 1.85, turn: 1.15, color: 0xf6c62f },
   { id: 'donnerkeil', name: 'Donnerkeil', info: 'Drei Motoren, enormes Tempo, rutscht gern.', acc: 14.5, top: 82, grip: 1.4, turn: 0.9, color: 0x1f5fd0 },
   { id: 'zitteraal', name: 'Zitteraal', info: 'Volles Drehmoment. Schießt aus jeder Kurve.', acc: 18, top: 66, grip: 1.55, turn: 1, color: 0x12b5a6 },
-  { id: 'brocken', name: 'Brocken', info: 'Riesige Räder, hoher Sitz. Kräftig, aber gemütlich.', acc: 15, top: 58, grip: 1.75, turn: 1.05, color: 0x6cbf2c }
+  { id: 'brocken', name: 'Brocken', info: 'Riesige Räder, hoher Sitz. Kräftig, aber gemütlich.', acc: 15, top: 58, grip: 1.75, turn: 1.05, color: 0x6cbf2c },
+  { id: 'kapriole', name: 'Kapriole', info: 'Straßenkreuzer von 1978, umgebaut auf Strom. Riesig und weich.', acc: 12.5, top: 70, grip: 1.45, turn: 0.92, color: 0xa8481c }
 ];
 
 import { rand } from '../../car_driving_common/js/mathe.js';
@@ -190,6 +191,7 @@ const SPUR = 0.85, ACHSE = 1.25;
 // Hülle des Autos: Eckpunkte (quer, hoch, längs) ab dem Boden zwischen den Rädern. Damit schlägt die Karosserie auf statt einzutauchen
 const huelle = L => L.flatMap(([x, y, z0, z1]) => [[x, y, z0], [-x, y, z0], [x, y, z1], [-x, y, z1]]);
 const HUELLE = huelle([[0.95, 0.03, -1.6, 1.6], [0.95, 0.6, -2.12, 2.2], [0.68, 1.2, -0.95, 0.45]]);
+const HUELLE_LANG = huelle([[0.95, 0.03, -1.8, 1.8], [0.95, 0.4, -2.85, 2.42], [0.85, 0.85, -2.6, 2.25], [0.62, 1.38, -1.15, 0.2]]);
 const HUELLE_HOCH = huelle([[1.1, 0.03, -1.45, 1.35], [1.12, 1.0, -1.6, 1.5], [0.72, 1.75, -1.86, 1.5], [0.6, 2.18, -0.6, 0.35]]);
 
 export class Car {
@@ -425,7 +427,7 @@ export class Car {
     if (frei) { this.kippV = Math.min(3.2, this.kippV + 7.5 * dt); this.kipp = Math.min(1.1, this.kipp + this.kippV * dt); }
     else if (this.kipp) { this.kippV = 0; this.kipp = Math.max(0, this.kipp - 2.2 * dt); }
   }
-  ecken() { const l = V.cross(this.u, this.f); return (this.spec.id === 'brocken' ? HUELLE_HOCH : HUELLE).map(([x, y, z]) => V.mad(V.mad(V.mul(l, x), this.u, y), this.f, z)); }
+  ecken() { const l = V.cross(this.u, this.f); return (this.spec.id === 'brocken' ? HUELLE_HOCH : this.spec.id === 'kapriole' ? HUELLE_LANG : HUELLE).map(([x, y, z]) => V.mad(V.mad(V.mul(l, x), this.u, y), this.f, z)); }
   // Nach einem Unfall: starrer Körper, der mit seinen Ecken aufschlägt, abprallt, rutscht und liegen bleibt
   taumeln(dt) {
     const s = this, w = s.w, hoch = s.spec.id === 'brocken' ? 0.95 : 0.5, k2 = 1.1;
