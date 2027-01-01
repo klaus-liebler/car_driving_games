@@ -1,7 +1,7 @@
 // Backt die Formen zu Netzen (Surface Nets) mit Farben, Normalen und Gelenkgewichten: assets/wesen.json
-// Aufruf: node backen.mjs [Namen|alle] [dinos]
-import { ARTEN as TIERE, abst } from './formen.mjs'; import { DINOS } from './dinos.mjs'; import { fileURLToPath } from 'url'; import zlib from 'zlib'; import fs from 'fs';
-const dino = process.argv[3] === 'dinos', ARTEN = dino ? DINOS : TIERE, nur = process.argv[2] && process.argv[2] !== 'alle' ? process.argv[2].split(',') : null, out = process.argv[4] || fileURLToPath(new URL(`../../assets/${dino ? 'dinos' : 'wesen'}.json`, import.meta.url)), J = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out)) : {};
+// Aufruf: node backen.mjs [Namen|alle]. Dinosaurier: fremd.mjs
+import { ARTEN as TIERE, abst } from './formen.mjs'; import { fileURLToPath } from 'url'; import zlib from 'zlib'; import fs from 'fs';
+const ARTEN = TIERE, nur = process.argv[2] && process.argv[2] !== 'alle' ? process.argv[2].split(',') : null, out = process.argv[3] || fileURLToPath(new URL('../../assets/wesen.json', import.meta.url)), J = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out)) : {};
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 for (const [name, f] of Object.entries(ARTEN)) {
   if (nur && !nur.includes(name)) continue; const S = f(), F = S.F, P = F.p, bb = P.map(q => { const r = q.t ? Math.max(...q.r) * (q.t === 2 ? 1.1 : 1) : Math.max(q.ra, q.rb), a = q.t ? q.c : q.a, b = q.t ? q.c : q.b; return [0, 1, 2].map(i => [Math.min(a[i], b[i]) - r - 0.06, Math.max(a[i], b[i]) + r + 0.06]); });

@@ -33,5 +33,12 @@ function schnell() {
   const kachel = svg('strasse', `0 0 ${B} ${H}`, [[8, 14, 5], [17, 26, 3.5], [10, 46, 4], [88, 60, 5], [80, 74, 3.6], [92, 88, 4.2], [26, 78, 3], [14, 100, 4.6], [72, 20, 3], [91, 12, 3.8]].map(baum).join('') + `<path d="${bahn}" fill="none" stroke="#8f7f61" stroke-width="20"/><path d="${bahn}" fill="none" stroke="#b9a785" stroke-width="17"/><path d="${bahn}" fill="none" stroke="#a5936f" stroke-width="8.500"/><path d="${bahn}" fill="none" stroke="#b9a785" stroke-width="4.500"/>${pf.join('')}`);
   return `<style>${folge('ladeDrift', K)}</style><div class="piste"><div class="lauf">${kachel}${kachel}${kachel}${kachel}</div><div class="drift"><span>${OBEN}<i></i><i></i><i></i></span></div></div>${[7, 15, 84, 93, 28, 73].map((l, i) => `<u style="left:${l}%;animation-delay:${-i * 0.13}s"></u>`).join('')}`;
 }
-const ARTEN = { ein, mehr, schnell };
+// ---- Arena: über die Wippe, dahinter die volle Tribüne ----
+function arena() {
+  const F = ['#d8261c', '#f2c414', '#2f7fc4', '#f4f4f0', '#35a05a', '#e86a1c', '#8a5ab0'], leute = s => { let t = ''; for (let j = 0; j < 5; j++) for (let i = 0; i < 40; i++) { const k = (i * 7 + j * 13 + ((i * j * 5) % 11)) % 17; if (k % 2 !== s || k === 16) continue; const x = i * 5 + 2.5, y = j * 9 + 9; t += `<circle cx="${x}" cy="${y - 4}" r="1.3" fill="${['#e8b992', '#c68a5e', '#8a5a3c'][k % 3]}"/><rect x="${x - 1.7}" y="${y - 2.6}" width="3.4" height="6" rx="1.3" fill="${F[k % 7]}"/>`; } return svg('voll', '0 0 200 56', t).replace('none', 'xMidYMax slice'); };
+  const D = 1.9, W = 15, K = [[0, `translate(-92%,0)`], [0.46, 'translate(0%,0)'], [0.6, 'translate(14%,0)'], [1, 'translate(92%,0)']], B = [[0, `rotate(-${W}deg)`], [0.46, `rotate(-${W}deg)`], [0.62, `rotate(${W}deg)`], [0.7, `rotate(${W - 2}deg)`], [0.77, `rotate(${W}deg)`], [1, `rotate(${W}deg)`]];
+  const brett = svg('voll', '0 0 200 8', `<path d="M0 2h200v4H0z" fill="#8a6238"/><path d="M0 1.500h200v1.500H0z" fill="#c79a5e"/>` + [...Array(10)].map((_, i) => `<path d="M${i * 20} 6h20v2h-20z" fill="${i % 2 ? '#16191a' : '#ffc400'}"/>`).join(''));
+  return `<style>${folge('ladeBrett', B)}${folge('ladeQuer', K)}</style><div class="wolke w1"></div><div class="wolke w2"></div><div class="rang"><div>${leute(0)}</div><div>${leute(1)}</div></div><div class="sand"></div><div class="bock">${svg('voll', '0 0 40 40', '<path d="M20 2 36 40H4z" fill="#23588c"/><circle cx="20" cy="4" r="4" fill="#14181a"/>')}</div><div class="brett">${brett}<div class="lauf2"><span class="kfz">${AUTO}</span></div></div>`;
+}
+const ARTEN = { ein, mehr, schnell, arena };
 export function ladeszene(box, art) { box.innerHTML = (ARTEN[art] || ein)(); box.className = art; }

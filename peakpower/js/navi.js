@@ -33,7 +33,7 @@ export class Navi {
     for (let i = 1; i < W.length; i++) { const p = W[i], q = b.brueckeBei(p[0], p[1], 9); if (q && Math.abs(q.a) < 9 && Math.abs(q.b) < q.q.hl + 7) { const e = 1 - ss(q.q.hl, q.q.hl + 9, Math.abs(q.b)); p[0] -= q.a * q.q.tx * e; p[1] -= q.a * q.q.tz * e; } }
     let s = 0; for (let i = W.length - 1; i >= 0; i--) { if (i < W.length - 1) s += Math.hypot(W[i + 1][0] - W[i][0], W[i + 1][1] - W[i][1]); W[i][2] = this.oben(W[i][0], W[i][1]); W[i][3] = s; } return W;
   }
-  oben(x, z) { const q = this.b.brueckeBei(x, z, 0.3); if (q) return q.q.y; const t = this.b.tiefe(x, z), h = this.b.hoehe(x, z); return t && t.d > 0 ? h + t.d : h; }
+  oben(x, z) { if (this.b.arena) return this.b.flaeche(x, z); const q = this.b.brueckeBei(x, z, 0.3); if (q) return q.q.y; const t = this.b.tiefe(x, z), h = this.b.hoehe(x, z); return t && t.d > 0 ? h + t.d : h; }
   // Energiebedarf in J je kg: Hubarbeit durch Wirkungsgrad, dazu Roll-, Luft- und Schlupfverluste je Meter (an Testfahrten geeicht)
   bedarf(W) { let e = 0; for (let i = 1; i < W.length; i++) { const d = W[i][2] - W[i - 1][2]; e += (d > 0 ? d * 11.4 : d * 4) + (W[i - 1][3] - W[i][3]) * 2.35; } return e; }
   sonne(W) { let s = 0, l = 0; for (let i = 1; i < W.length; i += 3) { s += this.b.sonneBei(W[i][0], W[i][1]); l++; } return l ? s / l : 1; }

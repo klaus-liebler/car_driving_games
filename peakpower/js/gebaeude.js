@@ -6,7 +6,14 @@ import { rand } from './berg.js';
 const M4 = THREE.Matrix4, V3 = THREE.Vector3, UP = new V3(0, 1, 0);
 
 // Sammelt Teile je Material. Koordinaten in Metern, Texturen laufen in Metern weiter.
-class Bau {
+// Kachelbares Bild aus Korn und Flecken, für Beton und festgefahrenen Kies
+function kornBild(f, k, steine) {
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), r = rand(5), rund = (x, y, R, s) => { for (const a of [-n, 0, n]) for (const b of [-n, 0, n]) { if (x + a < -R || x + a > n + R || y + b < -R || y + b > n + R) continue; g.fillStyle = s; g.beginPath(); g.ellipse(x + a, y + b, R, R * 0.8, x, 0, 7); g.fill(); } };
+  g.fillStyle = `rgb(${f})`; g.fillRect(0, 0, n, n); for (let i = 0; i < 90; i++) rund(r() * n, r() * n, 20 + r() * 60, r() < 0.5 ? '#0000000a' : '#ffffff0a');
+  for (let i = 0; i < steine; i++) { const h = 1 + (r() - 0.5) * k / 60, R = 1 + r() * r() * (k > 30 ? 7 : 2); if (k > 30) rund(i * 37.7 % n, r() * n, R * 1.15, '#0003'); rund(i * 37.7 % n - R * 0.2, r() * n, R, `rgba(${f.map(v => Math.round(v * h))},.8)`); }
+  const d = g.getImageData(0, 0, n, n); for (let i = 0; i < d.data.length; i += 4) { const q = (r() - 0.5) * k * 0.7; for (let j = 0; j < 3; j++) d.data[i + j] += q; } g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+export class Bau {
   constructor() { this.t = {}; }
   // g: Geometrie, mat: Material, M: Lage, o: {f: Farbe, uv: Meter je Kachel, holz: Faserachse 0|1|2, fest: uv behalten}
   teil(g, mat, M, o = {}) {
@@ -81,6 +88,7 @@ export class Bauten3D {
   constructor(luft, patch, lichtChunk) {
     const mat = (k, p) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...p }); m.userData.key = 'bau' + (p.map ? 1 : 0) + (p.normalMap ? 1 : 0); return luft(m, s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float li;varying float vLi;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLi=li;'); s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying float vLi;'], ...lichtChunk('vLi', '1.')]); }); };
     const tx = (n, r) => mat(n, { map: A[n], normalMap: A[n + '_n'], roughness: r }); this.mats = { bretter: tx('bretter', 0.88), schindel: tx('schindel', 0.9), mauer: tx('mauer', 0.95), farbe: mat('farbe', { roughness: 0.75 }), lack: mat('lack', { roughness: 0.42 }), stahl: mat('stahl', { color: 0x9aa0a6, roughness: 0.5, metalness: 0.75 }), glas: mat('glas', { roughness: 0.12, metalness: 0.2 }), pv: mat('pv', { map: solarBild(), roughness: 0.16, metalness: 0.35 }) };
+    Object.assign(this.mats, { bohlen: tx('bohlen', 0.88), rinde: tx('rinde', 0.95), beton: mat('beton', { map: kornBild([150, 148, 142], 16, 260), roughness: 0.94 }), kies: mat('kies', { map: kornBild([139, 118, 92], 46, 1500), roughness: 1 }) });
     this.glanz = [this.mats.stahl, this.mats.glas, this.mats.pv, this.mats.lack];
   }
   gruppe(land, bau, x, y, z, a, li, weit, neig) { const g = new THREE.Group(); for (const n of bau.netze(this.mats, li)) g.add(n); g.position.set(x, y, z); g.rotation.set(0, a, neig || 0, 'YXZ'); g.userData.weit = weit; land.add(g); this.alle.push(g); return g; }
@@ -91,6 +99,9 @@ export class Bauten3D {
     p.huetten.forEach((q, i) => this.gruppe(land, huette(q.v, 40 + i * 7), q.x, q.y, q.z, q.a, li(q.x, q.z), 1500));
     { const W = windrad(); for (const q of p.raeder) { const g = this.gruppe(land, W.t, q.x, q.y, q.z, q.a, 1, 9000), r = new THREE.Group(); for (const n of W.r.netze(this.mats)) r.add(n); r.position.set(0, RAD.H, 4.1); r.rotation.z = q.x; g.add(r); this.raeder.push({ r, v: 1.15 + (q.x * 13 % 1) * 0.25 }); } }
     if (p.pv.length) { const T = solartisch(); for (const f of p.pv) this.viele(land, T, f.t.map(t => new M4().makeRotationFromEuler(new THREE.Euler(0, t.a, t.n, 'YXZ')).setPosition(t.x, t.y, t.z)), f.t.map(t => li(t.x, t.z)), 1300); }
+    // Murmeltierbauten: Erdhügel mit dunklem Eingang
+    { const M = D.W.filter(w => w.art === 'murmel'); if (M.length) { const B = new Bau(); const q = new THREE.LatheGeometry([[0.72, -0.14], [0.6, 0.0], [0.5, 0.07], [0.4, 0.12], [0.3, 0.135], [0.22, 0.1], [0.17, 0.0], [0.12, -0.12]].map(v => new THREE.Vector2(...v)), 26), P = q.attributes.position, zu = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5; return v - Math.floor(v); }; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), w = Math.atan2(z, x), k = 1 + 0.13 * Math.sin(w * 3 + 1) + 0.07 * Math.sin(w * 7), a = Math.hypot(x, z); P.setXYZ(i, x * k, P.getY(i) + (a > 0.2 && a < 0.65 ? (zu(Math.round(x * 40), Math.round(z * 40)) - 0.4) * 0.07 : 0), z * k); } q.computeVertexNormals();
+      B.teil(q, 'farbe', null, { f: [0.1, 0.066, 0.042], ao: (x, y, z) => { const a = Math.hypot(x, z); return (a < 0.21 ? 0.06 : a < 0.29 ? 0.45 : 1) * (0.6 + 0.7 * zu(Math.round(x * 33), Math.round(z * 33))); } }); this.viele(land, B, M.map(w => { const e = 0.6, n = new V3(h(w.bx - e, w.bz) - h(w.bx + e, w.bz), 2 * e, h(w.bx, w.bz - e) - h(w.bx, w.bz + e)).normalize(); return new M4().compose(new V3(w.bx, h(w.bx, w.bz), w.bz), new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), w.nr)), new V3(1.1, 1, 0.9)); }), M.map(w => li(w.bx, w.bz)), 300).userData.mitte = null; } }
     // Zäune: Pfosten und je zwei Halbstämme von Pfosten zu Pfosten
     const Pf = pfosten(0.075, 1.15), Gp = pfosten(0.13, 1.6), St = new Bau(); St.teil(new THREE.CylinderGeometry(0.055, 0.065, 1, 7).rotateX(Math.PI / 2), 'bretter', null, { f: GRAU, holz: 2 });
     for (const z of p.zaeune) { const P = [], R = [], lp = [], lr = [], r = rand(z.p.length * 7 + 3); for (const s of z.p) { s.forEach(([x, y0, zz], i) => { const l = li(x, zz); P.push(new M4().makeRotationFromEuler(new THREE.Euler((r() - 0.5) * 0.09, r() * 6, (r() - 0.5) * 0.09)).setPosition(x, y0, zz)); lp.push(l); if (!i) return; const [a, c, d] = s[i - 1]; for (const y of [0.45, 0.92]) { const u = new V3(a, c + y + (r() - 0.5) * 0.07, d), v = new V3(x, y0 + y + (r() - 0.5) * 0.07, zz), e = v.clone().sub(u), L = e.length(); R.push(new M4().compose(u.add(v).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), e.normalize()), new V3(1, 1, L + 0.35))); lr.push(l); } }); } this.viele(land, Pf, P, lp, 420); this.viele(land, St, R, lr, 420); }

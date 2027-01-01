@@ -1,5 +1,7 @@
 // Darstellung der Bergwelt: Licht, Himmel, Luft, Gelände, Wald, Felsen, Kräuter, Wasser
 import * as THREE from 'three';
+import { asche } from './schau.js';
+import { Arenabau } from './arenabau.js';
 import { himmelskugel, luftperspektive } from '../../car_driving_common/js/himmel.js';
 import { tannenGeo } from './baum.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -62,6 +64,8 @@ export class Welt {
     if (this.stufe === S) return; this.stufe = S; this.fein = 1; const s = this.sonne.shadow; s.map?.dispose(); s.map = null; s.mapSize.setScalar(S > 1 ? 4096 : 2048); this.sonne.castShadow = S > 0; U.nahD.value = [13, 26, 36][S]; U.halmB.value = [0.0023, 0.0015, 0.0011][S]; // Halme nie schmaler als ein Bildpunkt, sonst flimmern sie
     if (S) delete this.gm.defines.EINFACH; else this.gm.defines.EINFACH = ''; this.gm.needsUpdate = true; for (const m of [this.tFern, this.tNah, this.km]) { m.alphaToCoverage = S > 1 || this.kanten; m.needsUpdate = true; } this.wo = null; this.fernNetz(); this.licht(); this.groesse();
   }
+  // Nach dem Umstellen alle Shader im Hintergrund übersetzen, damit das Bild danach nicht stockt (höchstens 20 s warten)
+  async vorbereiten() { this.wo = null; const k = this.kam.position; this.umgebung(k.x, k.z); await Promise.race([this.r.compileAsync(this.szene, this.kam), new Promise(f => setTimeout(f, 20000))]); }
   // Umgebungslicht: volle Himmelsspiegelung oder ein einfaches Himmel-Boden-Licht; Wasser und Metall spiegeln immer
   licht() { const e = this.env?.texture, arm = !this.stufe; if (!e) return; this.szene.environment = arm ? null : e; this.himmelL.visible = arm; for (const m of [this.wm, this.stahl, ...this.baut.glanz]) { m.envMap = arm ? e : null; m.needsUpdate = true; } if (this.auto) this.spiegel(this.auto); }
   spiegel(g) { this.auto = g; const e = this.stufe ? null : this.env.texture; g.traverse(o => { if (o.material?.isMeshStandardMaterial && o.material.envMap !== e) { o.material.envMap = e; o.material.needsUpdate = true; } }); }
@@ -78,14 +82,18 @@ export class Welt {
         #ifdef VULKAN
         // Dieselben Lagen, hier als Basalt, Asche, Lavakruste, schwarzer Sand und Tuff
         vec3 gGl=vec3(0.);${FUGEN}
-        vec3 vul(int i,vec3 c,float gm){float l=dot(c,vec3(.333));if(i==0)return mix(c,vec3(.55,1.,.35)*l,.45)*.92;if(i==1)return mix(c,vec3(.8,.85,.5)*l,.4)*.8;if(i==2)return l*mix(vec3(.25,.225,.215),vec3(.4,.34,.31),gm);if(i==3)return l*mix(vec3(.29,.27,.27),vec3(.46,.41,.38),smoothstep(.3,.7,gm));if(i==4)return l*mix(vec3(.115,.108,.106),vec3(.2,.18,.17),gm);if(i==5)return l*vec3(.075,.064,.06);if(i==6)return l*vec3(.34,.31,.29);return l*mix(vec3(.5,.36,.29),vec3(.74,.55,.38),smoothstep(.35,.65,gm));}
+        vec3 vul(int i,vec3 c,float gm){float l=dot(c,vec3(.333));if(i==0)return mix(c,vec3(.55,1.,.35)*l,.45)*.92;if(i==1)return mix(c,vec3(.8,.85,.5)*l,.4)*.8;if(i==2)return l*mix(vec3(.34,.305,.29),vec3(.48,.41,.37),gm);if(i==3)return l*mix(vec3(.29,.27,.27),vec3(.46,.41,.38),smoothstep(.3,.7,gm));if(i==4)return l*mix(vec3(.27,.252,.245),vec3(.43,.385,.355),gm);if(i==5)return l*vec3(.17,.148,.138);if(i==6)return l*vec3(.34,.31,.29);return l*mix(vec3(.5,.36,.29),vec3(.74,.55,.38),smoothstep(.35,.65,gm));}
         // Risse, in denen es noch glüht
         void glimmen(float w,vec2 P,float ent,vec3 n){if(w<.3)return;vec2 q=P*.8+n.xz*.5+vec2(sin(P.y*.9),cos(P.x*.8))*.35;vec2 f=fugen(q);float fe=fwidth(q.x)+fwidth(q.y),k=smoothstep(.3,.95,w),r=smoothstep(.02+.07*k+fe*.6,.0,f.x)*(1.-smoothstep(.5,1.5,fe)*.75);gGl=glutfarbe(r*k*(.5+.42*fract(f.y*5.3))*(.85+.15*sin(zeit*1.1+f.y*20.)))+vec3(.1,.014,.002)*k*k;}
         #endif`],
       ['#include <map_fragment>', `
         #ifdef EINFACH
         // Ältere Geräte: nur die zwei stärksten Lagen, ein Bild je Lage, Fels von der Hauptseite, keine Feinstruktur im Licht
-        vec3 N0=normalize(vGN);float ent=length(vViewPosition);vec2 P=vGP.xz;vec3 an=abs(N0);
+        vec3 N0=normalize(vGN);float ent=length(vViewPosition);vec2 P=vGP.xz;vec3 an=abs(N0);float vk=1.;
+        #ifdef SCHAU
+        vk=1.-smoothstep(118.,158.,length(P-vec2(176.,352.))+13.*sin(P.x*.045+1.)*sin(P.y*.038));
+        #endif
+
         float w[8];w[0]=vA.x;w[1]=vA.y;w[2]=vA.z;w[3]=vA.w;w[4]=vB.x;w[5]=vB.y;w[6]=vB.z;w[7]=vB.w;int i1=0,i2=0;float w1=-1.,w2=-1.;
         for(int i=0;i<8;i++){if(w[i]>w1){w2=w1;i2=i1;w1=w[i];i1=i;}else if(w[i]>w2){w2=w[i];i2=i;}}
         vec2 pf=an.y>.6?P:an.x>an.z?vGP.zy:vGP.xy;vec3 gx=dFdx(vGP),gy=dFdy(vGP);vec2 fx=an.y>.6?gx.xz:an.x>an.z?gx.zy:gx.xy,fy=an.y>.6?gy.xz:an.x>an.z?gy.zy:gy.xy;
@@ -96,15 +104,18 @@ export class Welt {
           vec3 c=f?textureGrad(tF,vec3(pf*sk,i),fx*sk*we,fy*sk*we).rgb:textureGrad(tF,vec3(P*sk,i),gx.xz*sk*we,gy.xz*sk*we).rgb;
           if(i==0)c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));else if(i==1)c=mix(textureLod(tF,vec3(P*sk,1.),5.).rgb,c,.55),c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));else if(i==2)c*=mix(.75,1.2,gm);else if(i==4)c*=.89;else if(i==5){c*=.9;if(j==0)gRa=.3;}else if(i==6)c=mix(c*vec3(1.2,1.12,.98),textureGrad(tF,vec3(P*.31,2.),gx.xz*.5,gy.xz*.5).rgb*vec3(1.02,.98,.9),kiesT.w*smoothstep(.42,.6,textureGrad(tN,vec3(P*.047,2.),gx.xz*.047,gy.xz*.047).b));
           #ifdef VULKAN
-          c=vul(i,i==4?textureGrad(tF,vec3(P*.3,6.),gx.xz*.4,gy.xz*.4).rgb*1.2:i==5?textureGrad(tF,vec3(P*.2,3.),gx.xz*.3,gy.xz*.3).rgb:c,gm);if(i==5&&j==0)gRa=.95;
+          c=mix(c,vul(i,i==4?textureGrad(tF,vec3(P*.3,6.),gx.xz*.4,gy.xz*.4).rgb*1.2:i==5?textureGrad(tF,vec3(P*.2,3.),gx.xz*.3,gy.xz*.3).rgb:c,gm),vk);if(i==5&&j==0&&vk>.5)gRa=.95;
           #endif
           if(i==6)c*=kiesT.rgb;col+=c*b;sm+=b;}
         col/=max(sm,.01);float na=vL.w;col*=mix(1.,.45,na);float fel=w[3]+w[7]+w[2]*.6+.25*w[4];col*=mix(1.,mix(.5,1.35,g3),fel*.8);diffuseColor.rgb=col;gNo=N0;gSu=vL.x*(1.-vL.y);
         #ifdef VULKAN
-        glimmen(w[5],P,ent,N0);
+        glimmen(w[5],P,ent,N0);gGl*=vk;
         #endif
         #else
-        vec3 N0=normalize(vGN);float ent=length(vViewPosition);float fe=mix(.22,.8,smoothstep(12.,110.,ent));vec2 P=vGP.xz;
+        vec3 N0=normalize(vGN);float ent=length(vViewPosition);float fe=mix(.22,.8,smoothstep(12.,110.,ent));vec2 P=vGP.xz;float vk=1.;
+        #ifdef SCHAU
+        vk=1.-smoothstep(118.,158.,length(P-vec2(176.,352.))+13.*sin(P.x*.045+1.)*sin(P.y*.038));
+        #endif
         float w[8];w[0]=vA.x;w[1]=vA.y;w[2]=vA.z;w[3]=vA.w;w[4]=vB.x;w[5]=vB.y;w[6]=vB.z;w[7]=vB.w;
         float g1=texture(tN,vec3(P*.0083,2.)).b,g2=texture(tN,vec3(P.yx*.0021+.3,3.)).b,gm=g1*.55+g2*.45;
         vec3 ax=pow(abs(N0),vec3(5.));ax/=ax.x+ax.y+ax.z;
@@ -119,7 +130,7 @@ export class Welt {
           if(i==0){c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));}else if(i==1){c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));}else if(i==2)c*=mix(.75,1.2,gm);else if(i==3)c*=mix(vec3(.62,.62,.64),vec3(1.12,1.08,1.02),smoothstep(.3,.7,gm));
           else if(i==4){c*=mix(.84,.94,gm)*vec3(.97,.985,1.);r=.6;}else if(i==5){c*=.9;r=.16;}else if(i==6){c=mix(c*vec3(1.2,1.12,.98),texture(tF,vec3(P*.31,2.)).rgb*vec3(1.02,.98,.9),kiesT.w*smoothstep(.42,.6,texture(tN,vec3(P*.047,2.)).b));r=.8;c*=kiesT.rgb;}
           #ifdef VULKAN
-          if(i==4)c=texture(tF,vec3(P*.3,6.)).rgb*.55+texture(tF,vec3(P*.085,6.)).rgb*.6;else if(i==5)c=texture(tF,vec3(P*.2,3.)).rgb;c=vul(i,c,gm);r=.93;
+          {vec3 cv=c;if(i==4)cv=texture(tF,vec3(P*.3,6.)).rgb*.55+texture(tF,vec3(P*.085,6.)).rgb*.6;else if(i==5)cv=texture(tF,vec3(P*.2,3.)).rgb;c=mix(c,vul(i,cv,gm),vk);r=mix(r,.93,vk);}
           #endif
           col+=c*b;dn+=D[i]*b;ra+=r*b;sm+=b;}
         col/=sm;dn/=sm;gRa=ra/sm;float na=vL.w;col*=mix(1.,.45,na);gRa=mix(gRa,.42,na);
@@ -128,10 +139,13 @@ export class Welt {
         diffuseColor.rgb=col;gNo=normalize(N0+dn*mix(1.,.45,smoothstep(20.,200.,ent))+vec3(gg.x*(1.-ax.x),gg.y*.5,gg.x*ax.x+gg.y*ax.y));
         float rand0=smoothstep(schM.z,schM.w,length(vGP.xz-schM.xy));gSu=vL.x*mix(1.,1.-vL.y,rand0);
         #ifdef VULKAN
-        glimmen(w[5],P,ent,gNo);
+        glimmen(w[5],P,ent,gNo);gGl*=vk;
         #endif
         #endif`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor=gRa;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNo,0.)).xyz);'], ['#include <emissivemap_fragment>', '#ifdef VULKAN\ntotalEmissiveRadiance+=gGl;\n#endif'], ...lichtChunk('gSu', 'vL.z')]);
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor=gRa;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNo,0.)).xyz);'], ['#include <emissivemap_fragment>', `#ifdef VULKAN
+// Dunst und helle Hänge gegenüber hellen die Schatten auf, sonst verschwindet das Gelände auf dunkler Asche
+totalEmissiveRadiance+=gGl+vk*diffuseColor.rgb*vec3(1.02,.92,.86)*(.55+.45*gNo.y)*(.6+.4*vL.z)*(.3+1.05*dot(gNo,normalize(vec3(-.5,.5,.6))));
+#endif`], ...lichtChunk('gSu', 'vL.z')]);
     });
     // Felsen: Fotoscan, in Schneelagen oben zugeschneit
     this.fm = {}; for (const n of ['moos', 'grau', 'block', 'stamm', 'stumpf']) { const m = this.fm[n] = new THREE.MeshStandardMaterial({ map: A[n], normalMap: A[n + '_n'], roughness: 0.92 }); m.userData.key = 'fels'; luft(m, s => { s.uniforms.steinT = U.steinT;
@@ -190,7 +204,7 @@ export class Welt {
   // Eine neue Bergwelt aufbauen
   setze(b) {
     this.b = b; this.wo = null; const T = HIMMEL[b.def.himmel], g = this.land; g.traverse(o => { if (o.geometry && !o.userData.teil) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.clear();
-    U.sunD.value.set(...b.sun); U.luft.value.set(...T.luft); U.glut.value.set(...T.glut); U.dichte.value = T.dichte; U.kiesT.value.set(...(b.def.kies || [1, 1, 1, 1])); U.tal.value = -30; U.steinT.value.set(...(b.vulkan ? [0.42, 0.39, 0.38] : [1, 1, 1])); if (!!b.vulkan !== 'VULKAN' in this.gm.defines) { if (b.vulkan) this.gm.defines.VULKAN = ''; else delete this.gm.defines.VULKAN; this.gm.needsUpdate = true; } U.sunC.value.set(T.sonne).multiplyScalar(T.si / 5);
+    U.sunD.value.set(...b.sun); U.luft.value.set(...T.luft); U.glut.value.set(...T.glut); U.dichte.value = T.dichte; U.kiesT.value.set(...(b.def.kies || [1, 1, 1, 1])); U.tal.value = -30; U.steinT.value.set(...(b.schau ? [0.82, 0.8, 0.78] : b.vulkan ? [0.42, 0.39, 0.38] : [1, 1, 1])); for (const [k, an] of [['VULKAN', b.vulkan], ['SCHAU', b.schau]]) if (!!an !== k in this.gm.defines) { if (an) this.gm.defines[k] = ''; else delete this.gm.defines[k]; this.gm.needsUpdate = true; } U.sunC.value.set(T.sonne).multiplyScalar(T.si / 5);
     const u = this.hu; u.map.value = A['himmel_' + (T.karte || b.def.himmel)]; u.w.value = T.w; u.k.value = T.k; u.dreh.value = b.def.sonne[0] * Math.PI / 180 - (T.bild - 0.5) * 2 * Math.PI; u.boden.value.set(...T.boden); if (b.def.schnee < 0.6 && !b.vulkan) u.boden.value.set(0.22, 0.23, 0.25);
     this.sonne.color.set(T.sonne); this.sonne.intensity = T.si; this.r.toneMappingExposure = T.exp;
     this.env?.dispose(); this.env = this.pm.fromScene(this.envS, 0, 0.1, 100); this.szene.environmentIntensity = 1; this.himmelL.color.setRGB(T.luft[0], T.luft[1], T.luft[2]).multiply(new THREE.Color(0.9, 1, 1.18)); this.himmelL.groundColor.setRGB(...u.boden.value.toArray()); this.licht();
@@ -267,7 +281,7 @@ export class Welt {
   wuerfe(cx, cz, S) { const m = this.wurf; if (!m) return; const O = m.geometry.attributes.ort, E = m.geometry.attributes.art, nah = this.nahB || new Set(); let n = 0; for (const t of this.b.baeume) { if (Math.abs(t.x - cx) > S || Math.abs(t.z - cz) > S || n >= O.count || t.art > 2 || nah.has(t)) continue; O.setXYZW(n, t.x, t.y, t.z, t.s); E.setXYZW(n++, t.a, t.f, t.art, 1); } m.userData.n = n; O.needsUpdate = E.needsUpdate = true; }
   felsen() {
     this.fg ||= A.felsen.map(f => f.lod.map(l => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.p.map(v => v / 1000), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(l.n.map(v => v / 100), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(l.u.map(v => v / 8192), 2)); g.setIndex(l.i); return g; }));
-    const b = this.b; for (const s of b.steine) { const o = b.boden(s.x, s.z); s.sn = !b.vulkan && (o.lage === 4 || o.lage === 5) ? 1 : 0; s.li = b.sonneBei(s.x, s.z); s.lo = b.bilin(s.x, s.z, b.sonne); s.ao = b.bilin(s.x, s.z, b.ao); }
+    const b = this.b; for (const s of b.steine) { const o = b.boden(s.x, s.z); s.sn = (b.schau ? asche(s.x, s.z) < 0.3 : !b.vulkan) && (o.lage === 4 || o.lage === 5) ? 1 : 0; s.li = b.sonneBei(s.x, s.z); s.lo = b.bilin(s.x, s.z, b.sonne); s.ao = b.bilin(s.x, s.z, b.ao); }
     this.fi = A.felsen.map((f, k) => { const n = b.steine.filter(s => s.k === k).length; return this.fg[k].map((geo, l) => { const q = geo.clone(), m = Math.max(1, n); q.setAttribute('inf', new THREE.InstancedBufferAttribute(new Float32Array(m * 3), 3)); const im = new THREE.InstancedMesh(q, this.fm[f.tex], m); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; if (l) im.castShadow = false; this.land.add(im); return im; }); });
   }
   kraut() {
@@ -295,6 +309,7 @@ export class Welt {
     const b = this.b, box = (w, h, d, x, y, z, uv = 1) => { const g = new THREE.BoxGeometry(w, h, d), U0 = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < U0.count; i++) { const a = Math.abs(N.getX(i)), c = Math.abs(N.getY(i)), L = [P.getX(i), P.getY(i), P.getZ(i)], lang = w >= d && w >= h ? 0 : d >= h ? 2 : 1, q = a > 0.5 ? [2, 1] : c > 0.5 ? [0, 2] : [0, 1], o = q[0] === lang ? q[1] : q[0]; U0.setXY(i, (L[lang] + x * 0.37 + z * 0.61) * 0.5 * uv, (L[o] + z * 1.37 + x) * 0.42 * uv); } g.translate(x, y, z); return g; };
     for (const q of b.bruecken) { if (q.stein) { this.land.add(steinbruecke(q, b, this.gm)); continue; } const T = [], L = 2 * q.hl; for (let i = 0; i < L / 0.3; i++) T.push(box(2 * q.hw + (i % 3) * 0.05, 0.09, 0.27, (i * 7 % 5 - 2) * 0.012, -0.005 + (i * 13 % 4) * 0.004, -q.hl + 0.15 + i * 0.3)); for (const s of [-1, 1]) { T.push(box(0.24, 0.24, L, s * (q.hw - 0.12), 0.14, 0)); T.push(box(0.4, 0.5, L, s * 1.5, -0.3, 0)); for (let k = -1; k <= 1; k += 0.5) T.push(box(0.14, 1.15, 0.14, s * (q.hw + 0.05), 0.5, k * (q.hl - 0.3))); T.push(box(0.1, 0.12, L, s * (q.hw + 0.05), 1.02, 0)); T.push(box(0.09, 0.1, L, s * (q.hw + 0.05), 0.6, 0)); T.push(box(2 * q.hw + 0.9, 1.6, 0.7, 0, -0.92, s * (q.hl - 0.9))); }
       const m = new THREE.Mesh(mergeGeometries(T), this.holz); m.position.set(q.x, q.y, q.z); m.rotation.y = Math.atan2(-q.tz, q.tx); m.castShadow = m.receiveShadow = true; this.land.add(m); }
+    this.arena = b.arena ? new Arenabau(b, this.baut, this.land, luft, this.stufe) : null;
     if (b.strasse) { this.fahnen = []; return this.tore(box); }
     this.fahnen = (b.gip || [b.gipfel]).map(G => this.fahne(G, box)); if (!b.region) return;
     // Aussichtspunkte: Bank und Wegweiser
@@ -304,9 +319,9 @@ export class Welt {
   tore(box) {
     const b = this.b, neu = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; this.land.add(o); return o; };
     for (const t of b.tore) {
-      const T = []; for (const e of [0, 1]) { const f = t.f[e], h = 5.6 + t.y - f.y, g = box(0.26, h + 0.6, 0.26, 0, h / 2 - 0.3, 0), q = box(0.7, 0.35, 1.5, 0, 0.1, 0); for (const k of [g, q]) k.rotateY(t.a).translate(f.x, f.y, f.z); T.push(g, q); } for (const y of [4.2, 5.55]) T.push(box(12.2, 0.16, 0.16, 0, y, 0).rotateY(t.a).translate(t.x, t.y, t.z)); neu(mergeGeometries(T), this.stahl);
+      const T = []; for (const e of [0, 1]) { const f = t.f[e], h = 5.6 + t.y - f.y, g = box(0.26, h + 0.6, 0.26, 0, h / 2 - 0.3, 0), q = box(0.7, 0.35, 1.5, 0, 0.1, 0); for (const k of [g, q]) k.rotateY(t.a).translate(f.x, f.y, f.z); T.push(g, q); } for (const y of [4.2, 5.55]) T.push(box(t.breit ? 2 * t.breit + 0.2 : 12.2, 0.16, 0.16, 0, y, 0).rotateY(t.a).translate(t.x, t.y, t.z)); neu(mergeGeometries(T), this.stahl);
       const c = document.createElement('canvas'); c.width = 1024; c.height = 112; const g = c.getContext('2d'); g.fillStyle = '#f2c414'; g.fillRect(0, 0, 1024, 112); for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) for (const x of [0, 800]) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x + i * 28, j * 28, 28, 28); } g.fillStyle = '#12191b'; g.font = '700 96px "Barlow Condensed", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.t, 512, 60);
-      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; for (const s of [0, Math.PI]) neu(new THREE.PlaneGeometry(11.6, 1.24).translate(0, 4.88, 0.1).rotateY(t.a + s).translate(t.x, t.y, t.z), luft(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.7 })));
+      const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; for (const s of [0, Math.PI]) neu(new THREE.PlaneGeometry(t.breit ? 2 * t.breit - 0.3 : 11.6, 1.24).translate(0, 4.88, 0.1).rotateY(t.a + s).translate(t.x, t.y, t.z), luft(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.7 })));
     }
     const P = [], F = []; for (const [y, h, f] of [[0.35, 1, [0.85, 0.85, 0.82]], [0.72, 0.22, [0.62, 0.05, 0.04]]]) { const g = new THREE.CylinderGeometry(f[1] < 0.2 ? 0.056 : 0.05, f[1] < 0.2 ? 0.056 : 0.05, h, 8).translate(0, y, 0); g.setAttribute('color', new THREE.Float32BufferAttribute(Array(g.attributes.position.count).fill(f).flat(), 3)); P.push(g); }
     const im = new THREE.InstancedMesh(mergeGeometries(P), luft(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), b.leit.length); im.frustumCulled = false; im.castShadow = true; const m = new THREE.Matrix4(); b.leit.forEach((q, i) => im.setMatrixAt(i, m.makeTranslation(q.x, q.y, q.z))); this.land.add(im);
@@ -338,7 +353,7 @@ export class Welt {
     for (const f of this.fahnen || []) { const nah = Math.hypot(f.x - z.x, f.z - z.z); f.g.visible = nah < 700; if (nah > 150 && f.weht) continue; f.weht = true; const P = f.tuch.geometry.attributes.position, t = U.zeit.value; for (let i = 0; i < P.count; i++) { const x = P.getX(i); P.setZ(i, Math.sin(x * 3.4 - t * 7) * 0.13 * x); } P.needsUpdate = true; f.tuch.geometry.computeVertexNormals(); }
     if (this.faelle) this.faelle.bild(U.zeit.value, (this.V6 ||= new THREE.Vector3()).setFromColor(U.sunC.value).multiplyScalar(0.7).addScalar(0.4), innerHeight * this.r.getPixelRatio() * 0.9);
     this.vulkan?.bild(z, innerHeight * this.r.getPixelRatio() * 0.9, this.stufe);
-    this.baut.bild(dt, k.position); if (this.b.leben) for (const g of [this.wes, this.fig]) g.stelle(this.b.leben.W, k.position, this.stufe);
+    this.arena?.bild(dt, k.position, this.stufe); this.baut.bild(dt, k.position); if (this.b.leben) for (const g of [this.wes, this.fig]) g.stelle(this.b.leben.W, k.position, this.stufe);
     if (this.stufe > 1) this.comp.render(dt); else this.r.render(this.szene, k);
   }
 }

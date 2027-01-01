@@ -2,7 +2,9 @@
 // bewegt die Lebewesen und merkt, wenn ein Fahrzeug etwas berührt oder jemandem zu nahe kommt. Ohne Grafik, läuft auch in Node.
 import { clamp, key, rand, ss } from './berg.js';
 const PI = Math.PI, hyp = Math.hypot;
-// nah: so viel Abstand zur Karosserie muss bleiben; r: Bewegungskreis
+// nah: Abstand für Verteilung, Navi und Automatik; r: Bewegungskreis. leib: halbe Länge und halbe Breite des Körpers,
+// schutz: so nah darf die Karosserie an den Körper heran, darunter gibt es NEIN!
+const LEIB = { kuh: [1.05, 0.34], schaf: [0.5, 0.2], ziege: [0.5, 0.18], hund: [0.42, 0.14], steinbock: [0.6, 0.2], gams: [0.6, 0.16], wanderer: [0, 0.28], wanderin: [0, 0.28], trike: [2, 0.95], stego: [2.7, 1], brachio: [4.5, 1.4], para: [2.9, 0.7], raptor: [1.1, 0.35], rex: [4, 1] };
 export const TIERE = {
   kuh: { n: 'einer Kuh', w: 'Kühe', nah: 3, v: 0.45, gh: 1.1, b: 1.2, kopf: 1 }, schaf: { n: 'einem Schaf', w: 'Schafe', nah: 2.4, v: 0.45, gh: 0.55, b: 0.6, kopf: 1 }, ziege: { n: 'einer Ziege', w: 'Ziegen', nah: 2.4, v: 0.5, gh: 0.55, b: 0.6, kopf: 1 }, hund: { n: 'einem Hund', w: 'Hunde', nah: 2.4, v: 1, gh: 0.6, b: 0.5 },
   steinbock: { n: 'einem Steinbock', w: 'Steinböcke', nah: 2.8, v: 0.6, gh: 0.75, b: 0.7, kopf: 1 }, gams: { n: 'einer Gämse', w: 'Gämsen', nah: 2.8, v: 0.7, gh: 0.7, b: 0.7, kopf: 1 },
@@ -12,6 +14,7 @@ export const TIERE = {
   brachio: { dino: 1, art: 'Brachiosaurus', n: 'einem Brachiosaurus', w: 'Brachiosaurus', nah: 4, v: 0.9, gh: 5, b: 3.2, lang: 7, s: 8, kopf: -0.35, sicht: 75, wach: 40 }, para: { dino: 1, art: 'Parasaurolophus', n: 'einem Parasaurolophus', w: 'Parasaurolophus', nah: 3, v: 0.9, gh: 2.6, b: 1.6, lang: 3.6, s: 3, kopf: 0.85, sicht: 50, wach: 32 },
   raptor: { dino: 1, art: 'Velociraptor', n: 'einem Velociraptor', w: 'Velociraptoren', nah: 2.6, v: 1.5, gh: 1.1, b: 0.5, lang: 1.3, s: 1.3, kopf: 0.25, sicht: 36, wach: 34 }, rex: { dino: 1, art: 'Tyrannosaurus', n: 'einem Tyrannosaurus', w: 'Tyrannosaurus', nah: 4.5, v: 1.3, gh: 3.9, b: 1.9, lang: 5, s: 3.9, kopf: 0.2, sicht: 65, wach: 62 }
 };
+for (const k in TIERE) { const T = TIERE[k]; T.leib = LEIB[k] || [0.35, 0.14]; T.schutz = T.dino ? 0.7 : T.leib[0] ? 0.35 : 0.5; }
 const SACHE = { huette: 'eine Berghütte', stadel: 'einen Heustadel', zaun: 'einen Zaun', tor: 'ein Gatter', rad: 'ein Windrad', pv: 'ein Solarfeld', mast: 'einen Liftmast', lift: 'den Skilift' };
 
 export class Leben {
@@ -27,7 +30,7 @@ export class Leben {
     this.G = new Map(); this.F.forEach(f => { const R = f.r || hyp(f.hx, f.hz); for (let i = Math.floor((f.x - R - 4) / 16); i <= Math.floor((f.x + R + 4) / 16); i++) for (let j = Math.floor((f.z - R - 4) / 16); j <= Math.floor((f.z + R + 4) / 16); j++) { const k = i + 5000 * j, l = this.G.get(k); l ? l.push(f) : this.G.set(k, [f]); } });
     // Ein Teil der Schafe sind Ziegen, und zu mancher Wandergruppe gehört ein Hund
     const alle = p.wesen.map((w, i) => w.art === 'schaf' && i % 5 < 2 ? { ...w, art: 'ziege' } : w), gruppe = new Set(); let nh = 0; for (const w of p.wesen) if (w.weg && !gruppe.has(w.weg)) { gruppe.add(w.weg); if (gruppe.size % 3 === 1) alle.push({ ...w, art: 'hund', f: nh++, pos: 0.1 }); }
-    const r = rand(99); this.W = alle.map((w, nr) => { const T = TIERE[w.art], mensch = !!w.weg || w.art.startsWith('wand'), c = 0.86 + r() * 0.24, q = { ...w, T, nr, mensch, hx: w.x, hz: w.z, netz: w.art, f: w.f ?? Math.floor(r() * 2), s: T.dino ? T.s * (w.g || 0.92 + r() * 0.16) : mensch ? 0.95 + r() * 0.1 : 0.9 + r() * 0.2, a: r() * 6.28, ph: r() * 6, gang: 0, kopf: 0, blick: 0, wink: 0, neig: 0, y: 0, fig: Math.floor(nr / 2) + (w.f ?? nr % 3), weg_: 0, zeit: 0, ton: [c, c * (0.95 + r() * 0.07), c * (0.9 + r() * 0.12)], li: 1, t: r() * 8, tut: 0, wach: 0 }; if (w.weg) { q.m = (w.pos || 0); q.dir = 1; } this.boden(q); return q; });
+    const r = rand(99); this.W = alle.map((w, nr) => { const T = TIERE[w.art], mensch = !!w.weg || w.art.startsWith('wand'), c = 0.86 + r() * 0.24, q = { ...w, T, nr, mensch, hx: w.x, hz: w.z, netz: w.art, f: w.f ?? Math.floor(r() * 2), s: T.dino ? T.s * (w.g || 0.92 + r() * 0.16) : mensch ? 0.95 + r() * 0.1 : 0.9 + r() * 0.2, a: r() * 6.28, ph: r() * 6, gang: 0, kopf: 0, blick: 0, wink: 0, neig: 0, y: 0, fig: Math.floor(nr / 2) + (w.f ?? nr % 3), weg_: 0, zeit: 0, ton: [c, c * (0.95 + r() * 0.07), c * (0.9 + r() * 0.12)], li: 1, t: r() * 8, tut: 0, wach: 0 }; if (w.art === 'murmel') { q.s *= 1.45; const a = r() * 6.28, R = (w.r || 3) * 0.5; q.bx = q.hx + Math.sin(a) * R; q.bz = q.hz + Math.cos(a) * R; } if (w.weg) { q.m = (w.pos || 0); q.dir = 1; } this.boden(q); return q; });
     this.t = 0;
   }
   boden(w) {
@@ -36,8 +39,12 @@ export class Leben {
   }
   // Lebewesen bewegen. p: Ort des Fahrzeugs
   bewege(dt, p) {
-    this.t += dt; for (const w of this.W) {
+    this.t += dt; const vp = this.vp ? hyp(p[0] - this.vp[0], p[2] - this.vp[1]) / Math.max(dt, 1e-3) : 0; this.vp = [p[0], p[2]]; for (const w of this.W) {
       const dx = p[0] - w.x, dz = p[2] - w.z, d = hyp(dx, dz); if (d > (w.T.dino ? 900 : 380)) continue; const T = w.T, wach = d < (T.wach ? T.wach : w.mensch ? 17 : w.art === 'murmel' ? 38 : 22), zu = (z, v) => { let e = z - w.a; e = Math.atan2(Math.sin(e), Math.cos(e)); w.a += clamp(e, -v * dt, v * dt); return Math.abs(e); }, hin = Math.atan2(dx, dz); let gang = 0, kopf = 0, blick = 0, wink = 0;
+      // Murmeltiere pfeifen und verschwinden im Bau, bevor das Auto da ist; erst wenn es ruhig ist, kommen sie wieder heraus
+      if (w.art === 'murmel') { if (d < Math.max(13, Math.min(vp, 45) * 1.1)) w.flucht = 5; else if (w.flucht && d > 20) w.flucht = Math.max(0, w.flucht - dt); const im = w.bau || 0;
+        if (w.flucht) { const ex = w.bx - w.x, ez = w.bz - w.z, l = hyp(ex, ez); w.netz = 'murmel'; w.wink = 0; if (l > 0.12) { const s = Math.min(l, 4.5 * dt); w.a = Math.atan2(ex, ez); w.x += ex / l * s; w.z += ez / l * s; w.gang = 1; w.kopf = w.blick = 0; w.ph += dt * 19; } else w.gang = 0; if (l < 0.7) w.bau = Math.min(1, im + dt * 3.5); this.boden(w); w.y -= w.bau * 0.5 || 0; if (!w.pf) { w.pf = 1; if (this.t > (this.pf || 0)) { this.pf = this.t + 7; this.laute.push(['pfiff', d]); } } continue; }
+        w.pf = 0; if (im) { w.bau = Math.max(0, im - dt * 0.8); w.netz = 'maennchen'; w.gang = 0; this.boden(w); w.y -= w.bau * 0.5; w.t = 6; w.tut = 2; continue; } }
       w.wach = wach ? w.wach + dt : Math.max(0, w.wach - dt * 4); w.t -= dt;
       if (wach) { // stehen bleiben und herschauen, damit niemand vor das Auto läuft
         let e = hin - w.a; e = Math.atan2(Math.sin(e), Math.cos(e)); if (w.mensch) { zu(hin, 2.6); blick = clamp(e, -1, 1); wink = w.nr % 2 === 0 && w.wach > 0.4 && w.wach < 5 ? 1 : 0; } else { blick = clamp(e, -1, 1); if (Math.abs(e) > (T.dino ? 0.9 : 1.4)) { zu(hin, T.dino ? 0.35 : 0.5); gang = T.dino ? 0.35 : 0; } kopf = -0.12; if (T.dino && w.wach > 0.5 && w.wach < 0.5 + dt * 1.5 && this.t > (w.ruhe || 0)) { w.ruhe = this.t + 11; w.ruf = 2.6; this.laute.push([w.art, d]); } } if (w.art === 'murmel') { if (w.netz === 'murmel') { w.netz = 'maennchen'; if (this.t > (this.pf || 0)) { this.pf = this.t + 7; this.laute.push(['pfiff', d]); } } blick = clamp(e, -1.2, 1.2); }
@@ -54,7 +61,7 @@ export class Leben {
   // Umriss des Fahrzeugs gegen alles in der Nähe. Liefert null oder {n: was, w: Lebewesen?}; setzt this.warn
   treffer(a) {
     const p = a.p, f = a.f, l = hyp(f[0], f[2]) || 1, fx = f[0] / l, fz = f[2] / l, hz = (a.s.l + (a.s.ue || 0.45)) * Math.max(0.35, l), hx = a.s.b + 0.14, unten = p[1] - a.s.rad - a.s.hub * 0.5, oben = p[1] + a.s.hoch; this.warn = null; let wm = 1e9;
-    for (const w of this.W) { let dx = w.x - p[0], dz = w.z - p[2]; if (w.T.lang && Math.abs(dx) < 34 && Math.abs(dz) < 34) { const s = Math.sin(w.a), c = Math.cos(w.a), t = clamp(-dx * s - dz * c, -w.T.lang, w.T.lang); dx += s * t; dz += c * t; } if (Math.abs(dx) > 24 || Math.abs(dz) > 24 || Math.abs(w.y - p[1]) > 9) continue; const v = Math.max(0, Math.abs(dx * fx + dz * fz) - hz), q = Math.max(0, Math.abs(dx * fz - dz * fx) - hx), d = hyp(v, q) - w.T.b * 0.5; if (d < w.T.nah) return { n: w.T.n, w }; if (d < w.T.nah + 9 && d < wm) { wm = d; this.warn = w; } }
+    for (const w of this.W) { let dx = w.x - p[0], dz = w.z - p[2]; if (w.art === 'murmel') continue; const T = w.T, lb = T.leib[0] * (T.dino ? w.s / T.s : w.s), br = T.leib[1]; if (lb && Math.abs(dx) < 34 && Math.abs(dz) < 34) { const s = Math.sin(w.a), c = Math.cos(w.a), t = clamp(-dx * s - dz * c, -lb, lb); dx += s * t; dz += c * t; } if (Math.abs(dx) > 24 || Math.abs(dz) > 24 || Math.abs(w.y - p[1]) > 9) continue; const v = Math.max(0, Math.abs(dx * fx + dz * fz) - hz), q = Math.max(0, Math.abs(dx * fz - dz * fx) - hx), d = hyp(v, q) - br; if (d < T.schutz) return { n: T.n, w }; if (d < T.schutz + 8 && d < wm) { wm = d; this.warn = w; } }
     const L = this.G.get(Math.floor(p[0] / 16) + 5000 * Math.floor(p[2] / 16)); if (!L) return null;
     for (const q of L) { if (unten > q.y1 || oben < q.y0) continue; const dx = q.x - p[0], dz = q.z - p[2], v = dx * fx + dz * fz, u = dx * fz - dz * fx;
       if (q.r) { if (hyp(Math.max(0, Math.abs(v) - hz), Math.max(0, Math.abs(u) - hx)) < q.r) return { n: SACHE[q.n], art: q.n, q }; continue; }

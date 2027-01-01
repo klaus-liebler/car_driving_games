@@ -16,7 +16,7 @@ function netz() {
 }
 export class Flugsaurier {
   constructor(b, luft) {
-    this.V = []; SCHWAERME.forEach(([x, z, R, h, n, v, s], k) => { let y = -1e9; for (let i = 0; i < 48; i++) for (const r of [R - 14, R, R + 14]) y = Math.max(y, b.hoehe(x + Math.sin(i / 48 * 6.2832) * r, z + Math.cos(i / 48 * 6.2832) * r)); for (let i = 0; i < n; i++) this.V.push({ x, z, R: R + (i % 3 - 1) * 9, y: y + h + i % 2 * 5 + i, w: i * 0.19 + k * 1.7, v: v * s / R, ph: i * 2.1 + k, s: 0.85 + 0.12 * (i * 7 % 4), p: [0, 0, 0] }); });
+    this.V = []; (b.schwaerme || SCHWAERME).forEach(([x, z, R, h, n, v, s], k) => { let y = -1e9; for (let i = 0; i < 48; i++) for (const r of [R - 14, R, R + 14]) y = Math.max(y, b.hoehe(x + Math.sin(i / 48 * 6.2832) * r, z + Math.cos(i / 48 * 6.2832) * r)); for (let i = 0; i < n; i++) this.V.push({ x, z, R: R + (i % 3 - 1) * 9, y: y + h + i % 2 * 5 + i, w: i * 0.19 + k * 1.7, v: v * s / R, ph: i * 2.1 + k, s: 0.85 + 0.12 * (i * 7 % 4), p: [0, 0, 0] }); });
     const g = netz(), N = this.V.length; this.a = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); g.setAttribute('schlag', this.a); this.m = new THREE.InstancedMesh(g, luft(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fl,schlag;').replace('#include <begin_vertex>', 'vec3 transformed=position;{float e=abs(fl);transformed.y+=schlag*(e*.34+e*e*.07);transformed.x*=1.-abs(schlag)*.09;}'); }), N); this.m.castShadow = true; this.m.frustumCulled = false;
   }
   bild(t) {

@@ -1,0 +1,68 @@
+// Alles Gebaute in der Arena: Rampen, Wippe, Balken, Stämme, Tribünen mit Zuschauern, Flutlicht, Reifenstapel und Banden.
+// Die Fahrflächen entstehen aus denselben Höhenfunktionen, nach denen gefahren wird (arena.js, teilHoehe).
+import * as THREE from 'three';
+import { Bau } from './gebaeude.js';
+import { rand } from './berg.js';
+import { FELD } from './arena.js';
+const M4 = THREE.Matrix4, V3 = THREE.Vector3, GELB = [0.85, 0.58, 0.03], SCHWARZ = [0.03, 0.03, 0.035], STAHL = [0.55, 0.57, 0.6], HOLZ = [1.0, 0.92, 0.82], LACKE = [0xd8261c, 0xf2c414, 0x1d6fb8, 0xf4f4f0, 0x2c8a4a, 0xe86a1c, 0x20262c, 0x8a3fa0, 0x9fb4c0];
+// Netz aus Vierecken; P(i, j) liefert den Punkt
+function netz(n, m, P) { const p = [], I = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) p.push(...P(i, j)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; I.push(a, a + 1, b, b, a + 1, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+// Ein Fahrteil in eigenen Koordinaten: z längs (a), x quer (b), y ab Platzhöhe
+function fahrteil(q) {
+  const B = new Bau(), m = q.mat, S = q.graben ? [[-1.7, -0.35], [0.35, 1.7]] : [[-q.hw, q.hw]], A = [], uv = m === 'bohlen' ? 1.7 : 2.4, f = m === 'bohlen' ? [0.95, 0.9, 0.84] : m === 'kies' ? [1.05, 0.95, 0.82] : [0.92, 0.93, 0.95]; if (q.stufen) { for (let k = 1; k < 6; k++) A.push(-15 + k * 3 + 0.02, -12 + k * 3 - 0.02); A.push(3.02, 7, 9, 11, 13, 15); } else { const e = q.hl * 2 + (q.mehr || 0), n = Math.ceil(e / 0.4); for (let i = 0; i <= n; i++) A.push(-q.hl + i * e / n); }
+  for (const [b0, b1] of S) {
+    const n = A.length - 1, k = Math.max(2, Math.ceil((b1 - b0) / 0.3)), h = (i, b) => q.h(Math.max(-q.hl + 0.001, Math.min(q.hl + (q.mehr || 0) - 0.001, A[i])), Math.max(b0 + 0.001, Math.min(b1 - 0.001, b))) ?? 0, unten = i => q.dick ? h(i, b0) - q.dick : -0.4;
+    B.teil(netz(n, k, (i, j) => { const b = b1 + (b0 - b1) * j / k; return [b, h(i, b), A[i]]; }), m, null, { uv, holz: 0, f });
+    // Wangen: Bretter oder Beton bis auf den Platz, bei Brücken nur so dick wie der Balken
+    const wm = m === 'bohlen' ? 'bretter' : m; if (m !== 'kies') for (const s of [0, 1]) { const b = s ? b1 : b0; B.teil(netz(n, 1, (i, j) => [b, (j === s) ? h(i, b) : Math.min(unten(i), h(i, b) - 0.02), A[i]]), wm, null, { uv, holz: 1, f: HOLZ.map(c => c * 0.85), ao: (x, y) => 0.6 + 0.4 * Math.min(1, Math.max(0, y + 0.3) / 2) }); }
+    for (const [i, s] of [[0, 0], [n, 1]]) if (h(i, (b0 + b1) / 2) > 0.06) B.teil(netz(1, 1, (u, v) => [u ? b1 : b0, v === s ? unten(i) : h(i, u ? b1 : b0), A[i]]), wm, null, { uv, holz: 1, f: HOLZ.map(c => c * 0.85) });
+    // gelb-schwarze Kanten
+    if (m !== 'kies' && !q.stufen) for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const a = s > 0 ? b1 - 0.22 : b0, e = a + 0.22, d = 0.015, y0 = h(i, (a + e) / 2), y1 = h(i + 1, (a + e) / 2); B.flaeche('farbe', [[a, y0 + d, A[i]], [a, y1 + d, A[i + 1]], [e, y1 + d, A[i + 1]], [e, y0 + d, A[i]]], { f: Math.floor(A[i] / 1.2 + 99) % 2 ? GELB : SCHWARZ }); }
+    if (q.stufen) for (let i = 1; i < 6; i++) B.box('farbe', b1 - b0, 0.02, 0.14, 0, i * 0.27 + 0.012, -15 + i * 3 + 0.1, { f: GELB });
+    // Ständerwerk an den Wangen und Geländer oben
+    if (q.dach && m !== 'kies') for (let a = -q.hl + 3; a < q.hl + (q.mehr || 0); a += 3) { const y = q.h(a, 0); if (y < 1) continue; for (const s of [-1, 1]) { B.box('bretter', 0.2, y + 0.3, 0.24, s * (q.hw + 0.1), y / 2 - 0.25, a, { f: HOLZ.map(c => c * 0.6), holz: 1 }); if (y > 2.5) B.stab('stahl', [s * (q.hw + 0.12), y - 0.1, a], [s * (q.hw + 0.12), y + 1.0, a], 0.04, 0.04, 6, { f: STAHL }); } }
+    if (q.dach && m !== 'kies') for (let i = 0; i < n; i += 2) { const e = Math.min(n, i + 2); if (h(i, 0) < 2.6 || h(e, 0) < 2.6) continue; for (const s of [-1, 1]) for (const y of [0.55, 1.0]) B.stab('stahl', [s * (q.hw + 0.12), h(i, 0) + y, A[i]], [s * (q.hw + 0.12), h(e, 0) + y, A[e]], 0.035, 0.035, 5, { f: y > 0.9 ? [1.2, 0.5, 0.1] : STAHL }); }
+    if (q.graben) for (const a of [-6.2, 0, 6.2]) { B.box('stahl', b1 - b0 + 0.3, 0.16, 0.2, (b0 + b1) / 2, 0.52, a, { f: STAHL }); for (const b of [b0 + 0.1, b1 - 0.1]) B.box('stahl', 0.16, 2.4, 0.16, b, -0.6, a, { f: STAHL }); }
+  }
+  return B;
+}
+function wippe(q) { // Bohlendeck auf zwei Trägern, dazu der feste Bock
+  const d = new Bau(), b = new Bau(), n = Math.floor(q.hl * 2 / 0.32); for (let i = 0; i < n; i++) d.box('bohlen', q.hw * 2, 0.09, 0.29, 0, -0.045, -q.hl + 0.16 + i * (q.hl * 2 - 0.32) / (n - 1), { f: [0.95, 0.9, 0.84].map(c => c * (0.88 + (i * 7 % 5) * 0.05)), holz: 0, uv: 1.7 });
+  for (const s of [-1, 1]) { d.box('stahl', 0.16, 0.24, q.hl * 2 - 0.2, s * 1.25, -0.2, 0, { f: [0.8, 0.15, 0.08] }); for (let i = 0; i < 10; i++) d.box('farbe', 0.2, 0.012, q.hl / 5, s * (q.hw - 0.1), 0.006, -q.hl + (i + 0.5) * q.hl / 5, { f: i % 2 ? GELB : SCHWARZ }); for (const e of [-1, 1]) b.stab('stahl', [s * 1.6, q.wippe - 0.3, 0], [s * 1.75, -0.1, e * 0.9], 0.08, 0.08, 8, { f: [0.25, 0.4, 0.7] }); }
+  b.stab('stahl', [-1.9, q.wippe - 0.34, 0], [1.9, q.wippe - 0.34, 0], 0.09, 0.09, 12, { f: STAHL }); return [d, b];
+}
+function band(luft, T, lang, hoch, farbe) { // Bande mit Schriftzug, wiederholt sich alle 16 m
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const g = c.getContext('2d'); g.fillStyle = farbe; g.fillRect(0, 0, 1024, 64); g.fillStyle = '#ffffff'; g.font = '700 46px "Barlow Condensed", Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; T.forEach((t, i) => g.fillText(t, (i + 0.5) * 1024 / T.length, 34)); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; x.wrapS = THREE.RepeatWrapping; x.repeat.set(lang / 16, 1); return luft(new THREE.MeshStandardMaterial({ map: x, roughness: 0.6 }));
+}
+export class Arenabau {
+  constructor(b, baut, land, luft, stufe) {
+    this.b = b; const Y = FELD.y, r = rand(77), eins = (B, x, y, z, a) => { const g = new THREE.Group(); for (const n of B.netze(baut.mats, 1)) g.add(n); g.position.set(x, y, z); g.rotation.y = a; land.add(g); return g; };
+    // Fahrteile. Gedreht um die Hochachse: z zeigt in Fahrtrichtung, x ist dann tx * b
+    for (const q of b.teile) { const a = q.tx * Math.PI / 2; if (q.h) eins(spiegel(fahrteil(q)), q.x, Y, q.z, a); if (q.wippe) { const [d, f] = wippe(q); this.w = { q, g: eins(d, q.x, Y + q.wippe, q.z, a) }; eins(f, q.x, Y, q.z, a); }
+      if (q.stamm) { const B = new Bau(); for (const [m, R] of q.stamm) { const g = new THREE.CylinderGeometry(R, R * 0.94, q.hw * 2 + 1, 14, 6).rotateZ(Math.PI / 2), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const k = 1 + 0.05 * Math.sin(P.getX(i) * 2.1 + m) * Math.sin(Math.atan2(P.getY(i), P.getZ(i)) * 3); P.setY(i, P.getY(i) * k); P.setZ(i, P.getZ(i) * k); } g.computeVertexNormals(); B.teil(g, 'rinde', new M4().makeTranslation(0, 0, m), { uv: 1.1, holz: 0, f: [1, 0.95, 0.9] }); for (const s of [-1, 1]) B.teil(new THREE.CircleGeometry(R * 0.93, 16).rotateY(s * Math.PI / 2), 'farbe', new M4().makeTranslation(s * (q.hw + 0.505), 0, m), { f: [0.62, 0.44, 0.27] }); } eins(B, q.x, Y, q.z, a); }
+      // Schild mit Nummer und Namen vor dem Hindernis
+      this.schild(land, luft, q, Y); }
+    // Tribünen an den Längsseiten: Stufen aus Holz auf Stahl, davor die Bande
+    const R = stufe ? 10 : 8, lang = 132, sitz = []; for (const s of [-1, 1]) { const B = new Bau(), z0 = s * (FELD.z + 5); for (let i = 0; i < R; i++) { const z = z0 + s * i * 1.15, y = 2 + i * 0.62; B.box('bretter', lang, 0.08, 1.12, 0, y, z, { f: [0.9, 0.88, 0.86] }); B.box('bretter', lang, 0.54, 0.06, 0, y - 0.3, z - s * 0.55, { f: [0.62, 0.6, 0.58] }); for (let x = -lang / 2 + 0.6; x < lang / 2 - 0.5; x += 0.72) if (r() < 0.8 && Math.abs(Math.abs(x) - 22) > 1.2) sitz.push([x + (r() - 0.5) * 0.25, y + 0.04, z + s * 0.1, s > 0 ? Math.PI : 0]); }
+      for (let x = -lang / 2; x <= lang / 2 + 0.1; x += 12) { B.box('stahl', 0.18, 3, 0.18, x, 0.5, z0 - s * 0.5, { f: STAHL }); B.box('stahl', 0.12, 1.1, 0.12, x, 2 + R * 0.62 + 0.4, z0 + s * R * 1.15, { f: STAHL }); } for (const y of [0.5, 1]) B.box('stahl', lang, 0.06, 0.06, 0, 1.4 + R * 0.62 + y, z0 + s * R * 1.15, { f: STAHL }); eins(B, 0, Y, FELD.mz, 0);
+      const ba = new THREE.Mesh(new THREE.PlaneGeometry(lang, 1.0), band(luft, s > 0 ? ['DONNERKUHLE', 'PEAK POWER'] : ['PEAK POWER', 'NUR MIT STROM'], lang, 1, s > 0 ? '#b3261a' : '#14507e')); ba.position.set(0, Y + 1.35, FELD.mz + z0 - s * 0.66); ba.rotation.y = s > 0 ? Math.PI : 0; ba.receiveShadow = true; land.add(ba); }
+    // Zuschauer: Rumpf mit Beinen in bunten Farben, Kopf und Arme in Hauttönen. Hüpfen leicht (siehe bild)
+    const rumpf = new THREE.CapsuleGeometry(0.2, 0.42, 3, 8).scale(1, 1, 0.72).translate(0, 1.12, 0), kopf = new THREE.SphereGeometry(0.125, 8, 6).scale(0.92, 1.12, 1).translate(0, 1.67, 0), bein = new THREE.CapsuleGeometry(0.17, 0.5, 2, 7).scale(1, 1, 0.7).translate(0, 0.42, 0), N = sitz.length, D = new M4(), fa = new THREE.Color(); this.sitz = sitz; this.volk = [];
+    for (const [g, F] of [[rumpf, LACKE], [kopf, [0xe8b992, 0xd9a075, 0xc68a5e, 0x8a5a3c, 0xf0c8a4, 0x3a2a20]], [bein, [0x26364e, 0x1b1d20, 0x5d5344, 0x39434c]]]) { const im = new THREE.InstancedMesh(g, luft(new THREE.MeshStandardMaterial({ roughness: 0.85 })), N); sitz.forEach((q, i) => { const k = 0.92 + r() * 0.16; q[4] ??= k; q[5] ??= r() * 6.28; im.setMatrixAt(i, D.makeRotationY(q[3] + (r() - 0.5) * 0.7).scale(new V3(q[4], q[4], q[4])).setPosition(q[0], Y + q[1], FELD.mz + q[2])); im.setColorAt(i, fa.set(F[Math.floor(r() * F.length)]).multiplyScalar(0.55 + r() * 0.5)); }); im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false; im.computeBoundingSphere(); land.add(im); this.volk.push(im); }
+    // Flutlichtmasten
+    const L = new Bau(); L.stab('stahl', [0, -1, 0], [0, 23, 0], 0.3, 0.16, 10, { f: STAHL }); L.box('stahl', 5, 2.6, 0.2, 0, 24, 0.2, { f: [0.35, 0.37, 0.4] }); const li = new THREE.MeshBasicMaterial({ color: 0xfff6dd }); for (const [x, z] of [[-96, -1], [0, -1], [96, -1], [-96, 1], [0, 1], [96, 1]]) { const X = x, Z = FELD.mz + z * (FELD.z + (x ? 2 : 19)), g = eins(L, X, b.hoehe(X, Z), Z, Math.atan2(-X, FELD.mz - Z)); const im = new THREE.InstancedMesh(new THREE.CircleGeometry(0.34, 16), li, 15); for (let i = 0; i < 15; i++) im.setMatrixAt(i, D.makeTranslation((i % 5 - 2) * 0.92, 24 + (Math.floor(i / 5) - 1) * 0.8, 0.32)); g.add(im); }
+    // Reifenstapel außen an den Kehren
+    const T = new THREE.TorusGeometry(0.34, 0.14, 7, 14).rotateX(Math.PI / 2), RE = b.reifen, im = new THREE.InstancedMesh(T, luft(new THREE.MeshStandardMaterial({ roughness: 0.92 })), RE.length * 4); let n = 0; for (const [x, z] of RE) { const y = b.hoehe(x, z), w = r() < 0.16; for (let i = 0; i < 4; i++) { im.setMatrixAt(n, D.makeTranslation(x + (r() - 0.5) * 0.06, y + 0.13 + i * 0.27, z + (r() - 0.5) * 0.06)); im.setColorAt(n++, fa.setScalar(w ? 0.75 : 0.035)); } } im.castShadow = im.receiveShadow = true; im.frustumCulled = false; land.add(im);
+  }
+  schild(land, luft, q, Y) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#12191b'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#ffc400'; g.fillRect(0, 0, 104, 128); g.font = '700 92px "Barlow Condensed", Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#12191b'; g.fillText(q.nr + 1, 52, 69); g.fillStyle = '#fff'; g.font = '700 66px "Barlow Condensed", Arial, sans-serif'; g.fillText(q.n, 308, 68, 390); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const x = q.x - q.tx * (q.hl + 1.5), z = q.z + q.tx * 7.4, G = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 0.06), luft(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }))); m.position.y = 2; G.add(m); for (const s of [-1.3, 1.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.4, 7), luft(new THREE.MeshStandardMaterial({ color: 0x777c80, roughness: 0.5 }))); p.position.set(s, 1.1, -0.06); G.add(p); } G.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); G.position.set(x, Y, z); G.rotation.y = -q.tx * (Math.PI / 2 - 0.25); land.add(G);
+  }
+  bild(dt, auge, stufe) {
+    if (this.w) { const { q, g } = this.w; g.rotation.set(-q.w, q.tx * Math.PI / 2, 0, 'YXZ'); }
+    // Jubel: ein paar Zuschauer je Bild hüpfen lassen
+    if (!stufe) return; this.t = (this.t || 0) + dt; const Y = FELD.y, n = this.sitz.length, m = Math.min(n, 260), M = this.M ||= new M4(); this.i ||= 0; for (let k = 0; k < m; k++) { const i = this.i = (this.i + 1) % n, q = this.sitz[i], h = i % 5 < 2 ? Math.max(0, Math.sin(this.t * 5 + q[5])) * 0.16 : 0; for (const v of this.volk) { v.getMatrixAt(i, M); M.elements[13] = Y + q[1] + h; v.setMatrixAt(i, M); } } for (const v of this.volk) { v.instanceMatrix.clearUpdateRanges(); v.instanceMatrix.needsUpdate = true; }
+  }
+}
+// b zeigt quer nach (tx * b) in z; beim Drehen um die Hochachse kehrt sich x um. Darum Teile an x spiegeln und die Dreiecke umdrehen
+function spiegel(B) { for (const L of Object.values(B.t)) for (const g of L) { const P = g.attributes.position, N = g.attributes.normal; for (const A of [P, N]) for (let i = 0; i < A.count; i++) A.setX(i, -A.getX(i)); for (const A of Object.values(g.attributes)) { const a = A.array, s = A.itemSize; for (let i = 0; i < A.count; i += 3) for (let k = 0; k < s; k++) { const u = (i + 1) * s + k, v = (i + 2) * s + k, t = a[u]; a[u] = a[v]; a[v] = t; } } } return B; }
