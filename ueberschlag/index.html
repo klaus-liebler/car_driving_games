@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Überschlag</title>
-<meta name="claude:search" content="Überschlag ist ein 3D-Stuntrennspiel im Browser. Man fährt vier eigene Elektroautos auf Zeit über Loopings, Schrauben, Schanzen und Steilkurven, gegen den eigenen Geist oder einen Rivalen. Mit Streckeneditor zum Bauen, Speichern, Teilen und Testfahren. Arcade-Rennspiel mit Baukasten-Strecken.">
+<meta name="claude:search" content="Überschlag ist ein 3D-Stuntrennspiel im Browser. Man fährt fünf eigene Elektroautos auf Zeit über Loopings, Schrauben, Schanzen und Steilkurven, gegen den eigenen Geist oder einen Rivalen. Mit Streckeneditor zum Bauen, Speichern, Teilen und Testfahren. Arcade-Rennspiel mit Baukasten-Strecken.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Dela+Gothic+One&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -18,12 +18,12 @@
   <button id="h_go">Fahren</button><button id="h_car">Auto</button><button id="h_track">Strecke</button><button id="h_edit">Streckeneditor</button><button id="h_set">Einstellungen</button>
   <div id="hKid"></div>
 </nav>
-<div id="hCar" hidden><div id="carSlot"></div><button id="hCarOk" class="go">Fertig</button></div>
+<div id="hCar" hidden><section id="hCarL"><h1>Autos</h1><div id="carList" aria-label="Autos"></div><button id="hCarOk" class="go">Fertig</button></section><div id="hCarI"><h2 id="hName"></h2><p id="hInfo"></p><div id="hStats" class="stats"></div></div></div>
 <div id="setBox" class="card" hidden><h2>Einstellungen</h2><div class="grid2"><button id="oSnd" class="tg">Ton</button><button id="oMus" class="tg">Musik</button><button id="oHq" class="tg">Hohe Grafik</button><button id="oRetro" class="tg">Pixelgrafik wie früher</button></div><label>Ansicht beim Fahren (Taste C)<select id="camSel"></select></label><div class="row"><button id="setClose" class="go">Fertig</button><button id="oFull">Vollbild</button><button id="oSrc">Quellen</button></div></div>
 <div id="edBox" class="card" hidden><h2>Streckeneditor</h2><p>Teile antippen, sie hängen sich an die Strecke. Danach sofort testfahren.</p><button id="eDraft">Letzten Entwurf weiterbauen</button><button id="mNew" class="go">Neue Strecke bauen</button><label>Vorhandene Strecke umbauen<select id="edSel"></select></label><div class="row"><button id="edOpen">Öffnen</button><button id="edClose">Zurück</button></div></div>
 
 <div id="menu">
-  <div id="mTop"><button id="mHome">Startbildschirm</button></div>
+  <div id="mTop"><button id="mFahrt" aria-pressed="false">Probefahrt zeigen</button><button id="mHome">Startbildschirm</button></div>
   <section id="mL">
     <h1>Strecken</h1>
     <p id="tInfo"></p>
@@ -31,7 +31,7 @@
     <div class="row"><button id="mEdit">Bearbeiten</button><button id="mDel" hidden>Löschen</button></div>
   </section>
   <section id="mR">
-    <div id="mCar"><div id="cars" aria-label="Autos"></div><p id="cInfo"></p><div id="cStats"></div></div>
+    <button id="mCar"><img id="mCarB" alt="" width="96" height="54"><span><b id="mCarN"></b><small>Auto wechseln</small></span></button>
     <div id="mGoBox"><button id="oKid" class="tg" title="Nur lenken, Gas und Bremse macht das Auto"><b>Kindermodus</b><small>Nur lenken</small></button><label>Gegner<select id="rivalSel"><option value="geist">Eigene Bestzeit</option><option value="rivale">Rivale</option><option value="aus">Keiner</option></select></label><button id="mGo" class="go">Fahren</button></div>
   </section>
 </div>

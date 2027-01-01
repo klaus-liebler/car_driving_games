@@ -114,6 +114,7 @@ function readInput() {
 
 // ---- Rennen ------------------------------------------------------------------------
 function load(t) {
+  ohneUebersicht();
   track = t; world = new World(t); stage.setTheme(t.theme); stage.buildTrack(world); FX.clear(); drawMap();
 }
 // Zielzeiten: der Computerfahrer fährt die Strecke einmal unsichtbar ab
@@ -193,6 +194,24 @@ function chase(v, c, dt, type) {
   if (type !== 3 && v.rat) cam.position.y += v.rat * 0.02;
   T.fov += (fov - T.fov) * Math.min(1, dt * 4); if (Math.abs(cam.fov - T.fov) > 0.01) { cam.fov = T.fov; cam.updateProjectionMatrix(); }
 }
+// Übersicht in der Streckenauswahl: Blick wie im Editor, die ganze Strecke in der Fläche, die Liste und Knöpfe frei lassen
+let fahrt = false, ueb = null, dunst = null; // dunst: eigentliche Nebeldichte, aus der Höhe stört sie
+function ohneUebersicht() { if (dunst === null) return; stage.scene.fog.density = dunst; dunst = null; stage.cam.clearViewOffset(); stage.cam.near = 0.2; stage.cam.updateProjectionMatrix(); }
+function uebersicht() {
+  const cam = stage.cam, W = innerWidth, H = innerHeight, L = $('mL').getBoundingClientRect(), G = $('mR').getBoundingClientRect(), T = $('mTop').getBoundingClientRect(), hoch = L.width > W * 0.8;
+  const r = hoch ? [0, T.bottom, W, L.top] : [L.right, T.bottom, W, G.top], key = r.join() + W + H;
+  dunst ??= stage.scene.fog.density; stage.scene.fog.density = dunst * 0.25; cam.up.set(0, 1, 0); cam.fov = 50; cam.near = 5; cam.setViewOffset(W, H, W / 2 - (r[0] + r[2]) / 2, H / 2 - (r[1] + r[3]) / 2, W, H);
+  if (ueb?.w !== world || ueb.key !== key) {
+    const P = world.strips.flatMap(s => s.P.filter((_, i) => i % 3 === 0 || i === s.P.length - 1)).map(p => new THREE.Vector3(...p)), b = new THREE.Box3().setFromPoints(P), z = b.getCenter(new THREE.Vector3()), dir = new THREE.Vector3(0, 0.95, -0.62).normalize(), ty = Math.tan(25 * Math.PI / 180), tx = ty * W / H;
+    const fx = tx * Math.max(0.1, (r[2] - r[0]) / W) * 0.86, fy = ty * Math.max(0.1, (r[3] - r[1]) / H) * 0.84, re = new THREE.Vector3(-1, 0, 0), ob = new THREE.Vector3().crossVectors(re, dir.clone().negate()); let k = 100;
+    for (let n = 0; n < 12; n++) { // Mitte und Abstand abwechselnd nachziehen
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const p of P) { const d = p.clone().sub(z), t = k - d.dot(dir); if (t < 5) { k += 60; continue; } const x = d.dot(re) / t, y = d.dot(ob) / t; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      z.addScaledVector(re, (x0 + x1) / 2 * k).addScaledVector(ob, (y0 + y1) / 2 * k); k = Math.max(90, k * Math.max((x1 - x0) / 2 / fx, (y1 - y0) / 2 / fy));
+    }
+    ueb = { w: world, key, z, p: z.clone().addScaledVector(dir, k) };
+  }
+  cam.position.copy(ueb.p); cam.lookAt(ueb.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+}
 function showCam(v, t) { // Vorschau im Menü
   const cam = stage.cam, s = Math.floor(t / 7) % 3, a = t * 0.22, wide = innerWidth > 820; cam.up.set(0, 1, 0); cam.fov = 48; cam.updateProjectionMatrix();
   const l = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), v.f).normalize(), r = s === 0 ? 11 : s === 1 ? 16 : 30, look = v.pos.clone().add(new THREE.Vector3(0, 1, 0));
@@ -224,6 +243,7 @@ function hud(dt) {
 
 // ---- Seitenwechsel -----------------------------------------------------------------
 function show(m) {
+  ohneUebersicht();
   mode = m; document.body.dataset.mode = m; paused = false; if (m !== 'home') { homeS.close(); $('hCar').hidden = $('setBox').hidden = $('edBox').hidden = true; }
   if (m !== 'edit') ed.close(); if (m !== 'race') { $('result').hidden = $('pause').hidden = true; $('hint').hidden = true; }
 }
@@ -231,7 +251,7 @@ function preview() {
   dropViews(); rival = ghost = null; me = new Car(world, spec()); bot = new Bot(me, 0.9); meV = new View(spec()); meV.snap(me);
 }
 function menu() {
-  show('menu'); $('mR').prepend($('mCar')); $('mGoBox').prepend($('oKid')); const t = allTracks().find(x => x.id === opt.track) || TRACKS[0]; opt.track = t.id; load(t); preview(); lists();
+  show('menu'); $('mGoBox').prepend($('oKid')); const t = allTracks().find(x => x.id === opt.track) || TRACKS[0]; opt.track = t.id; load(t); preview(); lists(); $('tracks').querySelector('.on')?.scrollIntoView({ block: 'nearest' });
 }
 const thumbs = new Map();
 // Startbildschirm im Fahrerlager
@@ -239,10 +259,9 @@ const homeS = new Home(stage);
 const subs = () => { const t = allTracks().find(x => x.id === opt.track) || TRACKS[0]; return { go: opt.kid ? 'Kindermodus, nur lenken' : 'Los geht’s', car: spec().name, track: t.name, edit: 'Eigene Strecken bauen', set: 'Ton, Grafik, Ansicht' }; };
 function home() { show('home'); dropViews(); track = null; me = null; view('main'); homeS.open(spec()); homeS.labels(subs()); homeS.select(-1); lists(); }
 function view(v) { // main, car, set, edit
-  homeS.view = v; if (v === 'main') $('hKid').append($('oKid')); $('home').hidden = v !== 'main'; $('hCar').hidden = v !== 'car'; $('setBox').hidden = v !== 'set'; $('edBox').hidden = v !== 'edit'; if (v === 'car') $('carSlot').append($('mCar')); if (v === 'main' && homeS.on) homeS.labels(subs());
+  homeS.view = v; if (v === 'main') $('hKid').append($('oKid')); $('home').hidden = v !== 'main'; $('hCar').hidden = v !== 'car'; $('setBox').hidden = v !== 'set'; $('edBox').hidden = v !== 'edit'; if (v === 'main' && homeS.on) homeS.labels(subs());
   if (v === 'edit') { const d = store.get('draft', null); $('eDraft').hidden = !(d?.pieces?.length > 1 && d.id === 'entwurf'); $('edSel').replaceChildren(...[...own, ...TRACKS].map(t => new Option(t.own ? t.name + ' (eigene)' : t.name, t.id))); }
 }
-const goCar = id => { if (mode === 'home') { homeS.setCar(spec()); lists(); } else { preview(); lists(); } };
 function lists() {
   const best = store.get('best', {});
   $('tracks').replaceChildren(...allTracks().map(t => {
@@ -253,8 +272,8 @@ function lists() {
     b.onclick = () => { opt.track = t.id; saveOpt(); load(t); preview(); lists(); }; return b;
   }));
   const t = allTracks().find(x => x.id === opt.track); $('tInfo').textContent = t.info || 'Deine eigene Strecke.'; $('mDel').hidden = !t.own; $('mEdit').textContent = t.own ? 'Bearbeiten' : 'Kopie bearbeiten';
-  $('cars').replaceChildren(...CARS.map(c => { const b = document.createElement('button'); b.className = c.id === opt.car ? 'on' : ''; b.setAttribute('aria-pressed', c.id === opt.car); b.innerHTML = `<i style="background:#${c.color.toString(16).padStart(6, '0')}"></i>${c.name}`; b.onclick = () => { opt.car = c.id; saveOpt(); goCar(); }; return b; }));
-  const c = spec(); $('cInfo').textContent = c.info; $('cStats').innerHTML = [['Tempo', (c.top - 50) / 34], ['Antritt', (c.acc - 9) / 9.5], ['Haftung', (c.grip - 1.1) / 0.8]].map(([n, v]) => `<div><span>${n}</span><u><i style="width:${Math.round(v * 100)}%"></i></u></div>`).join('');
+  $('carList').replaceChildren(...CARS.map(c => { const b = document.createElement('button'), an = c.id === opt.car; b.className = 'ar' + (an ? ' on' : ''); b.setAttribute('aria-pressed', an); b.innerHTML = `<img src="assets/vorschau_${c.id}.webp" alt="" width="96" height="54"><span><b>${c.name}</b><small>${c.info}</small></span>`; b.onclick = () => { if (c.id === opt.car) return; opt.car = c.id; saveOpt(); homeS.setCar(spec()); lists(); $('carList').querySelector('.on')?.focus({ preventScroll: true }); }; return b; }));
+  const c = spec(); $('hName').textContent = $('mCarN').textContent = c.name; $('mCarB').src = `assets/vorschau_${c.id}.webp`; $('hInfo').textContent = c.info; $('hStats').innerHTML = [['Tempo', (c.top - 50) / 34], ['Antritt', (c.acc - 9) / 9.5], ['Haftung', (c.grip - 1.1) / 0.8]].map(([n, v]) => `<div><span>${n}</span><u><i style="width:${Math.round(v * 100)}%"></i></u></div>`).join('');
   $('rivalSel').value = opt.rival;
 }
 
@@ -275,9 +294,12 @@ on('eHelpOk', () => { $('eHelp').hidden = true; store.set('hilfe2', 1); }); on('
 on('edOpen', () => { const t = allTracks().find(x => x.id === $('edSel').value); edit({ ...t, name: t.own ? t.name : t.name + ' (Kopie)', pieces: t.pieces }); });
 const HB = ['go', 'car', 'track', 'edit', 'set'], HF = { go: () => startRace(allTracks().find(t => t.id === opt.track) || TRACKS[0]), car: () => view('car'), track: () => menu(), edit: () => view('edit'), set: () => view('set') };
 HB.forEach((k, i) => { const b = $('h_' + k); on('h_' + k, () => { snd.init(); snd.tone(520, 0.08, 0.12); HF[k](); }); for (const n of ['pointerenter', 'focus']) b.addEventListener(n, () => homeS.select(i)); for (const n of ['pointerleave', 'blur']) b.addEventListener(n, () => homeS.select(-1)); });
-on('mHome', () => home()); for (const k of ['hCarOk', 'setClose', 'edClose']) on(k, () => view('main'));
+on('mHome', () => home()); for (const k of ['setClose', 'edClose']) on(k, () => view('main'));
+// Autoauswahl aus der Streckenauswahl heraus: danach geht es dorthin zurück
+let vonStrecke = false; const carOk = () => { const m = vonStrecke; vonStrecke = false; if (m) menu(); else view('main'); }; on('hCarOk', carOk); on('mCar', () => { home(); view('car'); vonStrecke = true; });
+on('mFahrt', () => { fahrt = !fahrt; ohneUebersicht(); $('mFahrt').setAttribute('aria-pressed', fahrt); $('mFahrt').textContent = fahrt ? 'Übersicht zeigen' : 'Probefahrt zeigen'; if (fahrt) preview(); });
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('srcBox').hidden) return void ($('srcBox').hidden = true); if (mode === 'home') return view('main'); if (mode === 'menu') return home(); }
+  if (e.key === 'Escape') { if (!$('srcBox').hidden) return void ($('srcBox').hidden = true); if (mode === 'home') return homeS.view === 'car' ? carOk() : view('main'); if (mode === 'menu') return home(); }
   if (mode !== 'home' || homeS.view !== 'main' || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); const i = HB.findIndex(k => document.activeElement === $('h_' + k)), n = HB.length; $('h_' + HB[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n]).focus();
 });
 let delArm = 0; on('mDel', () => { if (performance.now() > delArm) { delArm = performance.now() + 3000; $('mDel').textContent = 'Wirklich löschen?'; setTimeout(() => $('mDel').textContent = 'Löschen', 3000); return; } own = own.filter(t => t.id !== opt.track); store.set('tracks', own); opt.track = TRACKS[0].id; saveOpt(); menu(); });
@@ -302,6 +324,7 @@ function advance(dt) {
   if (intro < 3) { intro += dt; const q = Math.min(1, Math.max(0, (intro - 1.1) / 1.5)); stage.edge = opt.retro ? 1 : calm || mode !== 'home' ? 0 : 1 - q * q * (3 - 2 * q); if (mode !== 'home') intro = 9; }
   if (mode === 'home') { homeS.frame(dt); if (homeS.on) { snd.car(null, false); snd.tick(); stage.render(dt, homeS.focus, 48); } return; }
   if (mode === 'edit') { ed.frame(); stage.render(dt, ed.ctl.target, 420); return; }
+  if (mode === 'menu' && !fahrt) { meV.g.visible = false; uebersicht(); snd.car(null, false); snd.tick(); stage.render(dt, ueb.z, 420); return; }
   if (!paused) {
     if (mode === 'race' && countdown > 0) {
       countdown -= dt; const n = Math.ceil(countdown); if (n < lastBeep && n <= 3) { lastBeep = n; if (n > 0) { say(String(n), 1); snd.tone(440, 0.18, 0.2, 'square'); } else { say('Los!', 0.9, 'go'); snd.tone(880, 0.5, 0.2, 'square'); } }

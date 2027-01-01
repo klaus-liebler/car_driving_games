@@ -87,7 +87,13 @@ export class Home {
     if (this.tall !== innerWidth / innerHeight < 1) this.place();
     this.rows.forEach((r, i) => { const on = i === this.sel ? 1 : 0; this.push[i] += (on - this.push[i]) * Math.min(1, dt * 12); r.o.position.z = this.push[i] * 0.22; r.m.emissiveIntensity = 0.5 + this.push[i] * 0.35; });
     const cam = this.st.cam, w = innerWidth / innerHeight, s = Math.sin(this.t * 0.25) * 0.25, mx = this.mouse[0] * 0.35, my = this.mouse[1] * 0.12; let p, l, f;
-    if (this.view === 'car') { const a = this.t * 0.18 + 2.6, q = this.car.position, k = w < 1 ? 10.5 : 5.6; p = new THREE.Vector3(q.x + Math.cos(a) * k, 1.5, q.z + Math.sin(a) * k); l = q.clone().setY(w < 1 ? -0.5 : 0.1); f = w < 1 ? 55 : 42; }
+    if (this.view === 'car') { // Das Auto steht mitten in der Fläche, die Liste und Werte frei lassen
+      const a = this.t * 0.18 + 2.6, q = this.car.position, R = document.getElementById('hCarL').getBoundingClientRect(), I = document.getElementById('hCarI').getBoundingClientRect(), hoch = w < 1;
+      const x0 = hoch ? 0 : R.right / innerWidth, y0 = hoch ? I.bottom / innerHeight : 0, y1 = hoch ? R.top / innerHeight : I.top / innerHeight, hy = Math.tan(21 * Math.PI / 180), hx = hy * w;
+      const k = Math.max(5.6, 2.9 / (hx * (1 - x0)) + 0.8, 1.35 / (hy * Math.max(0.15, y1 - y0)) + 1.6), ax = Math.atan(x0 * hx), ay = Math.atan((1 - y0 - y1) * hy);
+      p = new THREE.Vector3(q.x + Math.cos(a) * k, 1.5 + (k - 5.6) * 0.12, q.z + Math.sin(a) * k); const d = q.clone().setY(0.75).sub(p).normalize(), r = new THREE.Vector3().crossVectors(d, UP).normalize();
+      d.applyAxisAngle(r, -ay).applyAxisAngle(UP, ax); l = p.clone().addScaledVector(d, k); f = 42;
+    }
     else if (w < 1) { const k = Math.max(0, 0.62 - w) * 14; p = at(4.6 + s + mx * 0.5, 1.9, -9.6 - k); l = at(4.6, 3.1, 3); f = 54; }
     else { const k = Math.max(0, 1.72 - w) * 9; p = at(0.4 + s + mx, 1.75 - my, -9.4 - k); l = at(0.75, 2.95, 3); f = 41; }
     if (!this.cam) this.cam = { p: p.clone(), l: l.clone(), f }; const k = 1 - Math.exp(-dt * 4); this.cam.p.lerp(p, k); this.cam.l.lerp(l, k); this.cam.f += (f - this.cam.f) * k;
