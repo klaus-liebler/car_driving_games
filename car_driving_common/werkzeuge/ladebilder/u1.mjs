@@ -1,0 +1,5 @@
+export default async (p, [id]) => { await p.setViewportSize({ width: 480, height: 270 });
+ const r = await p.evaluate(async id => { const G = __game; const st = document.createElement('style'); st.textContent = 'body>*:not(#view){display:none!important}'; document.head.append(st); const t = G.TRACKS.find(t => t.id === id); G.startRace(t); G.skip(); schritt(4);
+  const w = G.stage.world, b = new G.Bot(G.me); const L = []; for (let i = 0; i < 120 * 60 && !G.me.finished; i++) { G.me.step(b.input()); G.me.events.length = 0; if (i % 12 === 0) L.push([i, ...G.me.p.map(v => +v.toFixed(1)), +G.me.u[1].toFixed(2), G.me.ground ? 1 : 0, ...G.me.f.map(v => +v.toFixed(2))]); } window.BAHN = L;
+  const loops = w.track.pieces.map((q, i) => [q.t, i]).filter(q => /loop|cork|j1|welle|riesen|trib/.test(q[0])); return { loops: loops.map(([t, i]) => [t, w.pieceStrips[i]?.[0]?.[0]?.P?.[0]?.map(v => Math.round(v))]), auf: L.filter(l => l[4] < .3 || !l[5]).map(l => l.slice(0, 6).join(' ')), n: L.length, d: w.decos?.map(d => [d.t, d.x, d.z]) }; }, id);
+ console.log(JSON.stringify(r).slice(0, 2500)); };

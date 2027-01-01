@@ -15,14 +15,18 @@ import { talTuck } from './taeler.js';
 import { Wesen3D } from './wesen.js';
 import { Figuren3D } from './figuren.js';
 import { Bauten3D } from './gebaeude.js';
+import { FUGEN, lavaMaterial, steinbruecke, Vulkanwelt } from './lava.js';
+import { Urwald } from './urwald.js';
 
 // w: Stauchung des Himmelsbilds, k: Helligkeit; sonne/luft/dunst: Farben von Licht und Ferne
 const HIMMEL = {
   wolken: { w: 0.568, k: 1.15, sonne: 0xfff1de, si: 5.2, luft: [0.42, 0.56, 0.78], glut: [0.95, 0.9, 0.8], dichte: 0.00021, exp: 0.86, boden: [0.13, 0.14, 0.08], bild: 0.5949 },
   klar: { w: 0.331, k: 1.55, sonne: 0xffe6c4, si: 5.4, luft: [0.42, 0.55, 0.74], glut: [1.05, 0.88, 0.68], dichte: 0.00028, exp: 0.86, boden: [0.13, 0.13, 0.08], bild: 0.6005 },
-  abend: { w: 0.195, k: 2.5, sonne: 0xffd2a0, si: 5.6, luft: [0.40, 0.50, 0.70], glut: [1.25, 0.86, 0.55], dichte: 0.00026, exp: 0.84, boden: [0.15, 0.14, 0.12], bild: 0.5996 }
+  abend: { w: 0.195, k: 2.5, sonne: 0xffd2a0, si: 5.6, luft: [0.40, 0.50, 0.70], glut: [1.25, 0.86, 0.55], dichte: 0.00026, exp: 0.84, boden: [0.15, 0.14, 0.12], bild: 0.5996 },
+  // Vulkanregion: Abendhimmel, rötlich und dunstig von Rauch und Asche
+  vulkan: { karte: 'abend', w: 0.195, k: 3.1, sonne: 0xffc793, si: 5.2, luft: [0.44, 0.38, 0.38], glut: [1.3, 0.72, 0.38], dichte: 0.00046, exp: 0.98, boden: [0.26, 0.19, 0.15], bild: 0.5996 }
 };
-const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, luft: { value: new THREE.Vector3() }, glut: { value: new THREE.Vector3() }, dichte: { value: 0.0002 }, tal: { value: 0 }, zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, mitte: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, nahD: { value: 36 }, halmB: { value: 0.0011 }, kiesT: { value: new THREE.Vector4(1, 1, 1, 1) }, schM: { value: new THREE.Vector4(0, 0, 40, 55) } }; // schM: Mitte der Schattenkarte und Übergang zu den vorberechneten Schatten
+const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, luft: { value: new THREE.Vector3() }, glut: { value: new THREE.Vector3() }, dichte: { value: 0.0002 }, tal: { value: 0 }, zeit: { value: 0 }, auge: { value: new THREE.Vector3() }, mitte: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, nahD: { value: 36 }, halmB: { value: 0.0011 }, kiesT: { value: new THREE.Vector4(1, 1, 1, 1) }, steinT: { value: new THREE.Vector3(1, 1, 1) }, schM: { value: new THREE.Vector4(0, 0, 40, 55) } }; // schM: Mitte der Schattenkarte und Übergang zu den vorberechneten Schatten
 // kiesT: Schotter,: Farbton und Anteil der groben Flecken
 
 
@@ -50,7 +54,7 @@ export class Welt {
     this.himmelL = new THREE.HemisphereLight(0xffffff, 0x445533, 3); this.himmelL.visible = false; this.szene.add(this.himmelL); this.land = new THREE.Group(); this.szene.add(this.land); this.material(); this.groesse(); addEventListener('resize', () => this.groesse());
   }
   groesse() {
-    const w = innerWidth, h = innerHeight, S = this.stufe; let d = Math.min(devicePixelRatio || 1, [1, 1, 1.6][S]); if (!S) d = Math.min(d, 1000 / Math.max(w, h)) * this.fein;
+    const w = innerWidth, h = innerHeight, S = this.stufe; let d = Math.min(devicePixelRatio || 1, [1, 1, 1.6][S]); if (!S) d = Math.min(d, 1000 / Math.max(w, h)) * this.fein; else if (this.grenze) d = Math.min(d, this.grenze / Math.max(w, h));
     this.r.setPixelRatio(d); this.r.setSize(w, h, false); this.comp.setPixelRatio(S > 1 ? d : 1); this.comp.setSize(S > 1 ? w : 4, S > 1 ? h : 4); this.heilP.value.set(1.5 / (w * d), 1.5 / (h * d)); this.kam.aspect = w / h; this.kam.updateProjectionMatrix();
   }
   // 2 hoch, 1 mittel, 0 einfach: kein Schattenwurf, keine Umgebungsspiegelung im Gelände, weniger Pflanzen und Auflösung
@@ -70,7 +74,14 @@ export class Welt {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wa,wb,li;varying vec4 vA,vB,vL;varying vec3 vGN,vGP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA=wa;vB=wb;vL=li;vGN=normal;vGP=position;');
       s.fragmentShader = patch(s.fragmentShader, [['#include <common>', `#include <common>
         precision highp sampler2DArray;uniform sampler2DArray tF,tN;uniform vec4 kiesT,schM;varying vec4 vA,vB,vL;varying vec3 vGN,vGP;vec3 gNo;float gRa,gSu;
-        void lage(float k,vec2 p,float sk,float fern,out vec3 c,out vec3 n){vec2 a=p*sk,b=mat2(.8,.6,-.6,.8)*p*sk*.17;c=mix(texture(tF,vec3(a,k)).rgb,texture(tF,vec3(b,k)).rgb,fern);n=mix(texture(tN,vec3(a,k)).rgb,texture(tN,vec3(b,k)).rgb,fern*.7);n.xy=n.xy*2.-1.;}`],
+        void lage(float k,vec2 p,float sk,float fern,out vec3 c,out vec3 n){vec2 a=p*sk,b=mat2(.8,.6,-.6,.8)*p*sk*.17;c=mix(texture(tF,vec3(a,k)).rgb,texture(tF,vec3(b,k)).rgb,fern);n=mix(texture(tN,vec3(a,k)).rgb,texture(tN,vec3(b,k)).rgb,fern*.7);n.xy=n.xy*2.-1.;}
+        #ifdef VULKAN
+        // Dieselben Lagen, hier als Basalt, Asche, Lavakruste, schwarzer Sand und Tuff
+        vec3 gGl=vec3(0.);${FUGEN}
+        vec3 vul(int i,vec3 c,float gm){float l=dot(c,vec3(.333));if(i==0)return mix(c,vec3(.55,1.,.35)*l,.45)*.92;if(i==1)return mix(c,vec3(.8,.85,.5)*l,.4)*.8;if(i==2)return l*mix(vec3(.25,.225,.215),vec3(.4,.34,.31),gm);if(i==3)return l*mix(vec3(.29,.27,.27),vec3(.46,.41,.38),smoothstep(.3,.7,gm));if(i==4)return l*mix(vec3(.115,.108,.106),vec3(.2,.18,.17),gm);if(i==5)return l*vec3(.075,.064,.06);if(i==6)return l*vec3(.34,.31,.29);return l*mix(vec3(.5,.36,.29),vec3(.74,.55,.38),smoothstep(.35,.65,gm));}
+        // Risse, in denen es noch glüht
+        void glimmen(float w,vec2 P,float ent,vec3 n){if(w<.3)return;vec2 q=P*.8+n.xz*.5+vec2(sin(P.y*.9),cos(P.x*.8))*.35;vec2 f=fugen(q);float fe=fwidth(q.x)+fwidth(q.y),k=smoothstep(.3,.95,w),r=smoothstep(.02+.07*k+fe*.6,.0,f.x)*(1.-smoothstep(.5,1.5,fe)*.75);gGl=glutfarbe(r*k*(.5+.42*fract(f.y*5.3))*(.85+.15*sin(zeit*1.1+f.y*20.)))+vec3(.1,.014,.002)*k*k;}
+        #endif`],
       ['#include <map_fragment>', `
         #ifdef EINFACH
         // Ältere Geräte: nur die zwei stärksten Lagen, ein Bild je Lage, Fels von der Hauptseite, keine Feinstruktur im Licht
@@ -84,8 +95,14 @@ export class Welt {
           float we=i==1?2.:i==0||i==6||i==2?1.7:1.25;if(i==1)sk*=.62;
           vec3 c=f?textureGrad(tF,vec3(pf*sk,i),fx*sk*we,fy*sk*we).rgb:textureGrad(tF,vec3(P*sk,i),gx.xz*sk*we,gy.xz*sk*we).rgb;
           if(i==0)c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));else if(i==1)c=mix(textureLod(tF,vec3(P*sk,1.),5.).rgb,c,.55),c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));else if(i==2)c*=mix(.75,1.2,gm);else if(i==4)c*=.89;else if(i==5){c*=.9;if(j==0)gRa=.3;}else if(i==6)c=mix(c*vec3(1.2,1.12,.98),textureGrad(tF,vec3(P*.31,2.),gx.xz*.5,gy.xz*.5).rgb*vec3(1.02,.98,.9),kiesT.w*smoothstep(.42,.6,textureGrad(tN,vec3(P*.047,2.),gx.xz*.047,gy.xz*.047).b));
+          #ifdef VULKAN
+          c=vul(i,i==4?textureGrad(tF,vec3(P*.3,6.),gx.xz*.4,gy.xz*.4).rgb*1.2:i==5?textureGrad(tF,vec3(P*.2,3.),gx.xz*.3,gy.xz*.3).rgb:c,gm);if(i==5&&j==0)gRa=.95;
+          #endif
           if(i==6)c*=kiesT.rgb;col+=c*b;sm+=b;}
         col/=max(sm,.01);float na=vL.w;col*=mix(1.,.45,na);float fel=w[3]+w[7]+w[2]*.6+.25*w[4];col*=mix(1.,mix(.5,1.35,g3),fel*.8);diffuseColor.rgb=col;gNo=N0;gSu=vL.x*(1.-vL.y);
+        #ifdef VULKAN
+        glimmen(w[5],P,ent,N0);
+        #endif
         #else
         vec3 N0=normalize(vGN);float ent=length(vViewPosition);float fe=mix(.22,.8,smoothstep(12.,110.,ent));vec2 P=vGP.xz;
         float w[8];w[0]=vA.x;w[1]=vA.y;w[2]=vA.z;w[3]=vA.w;w[4]=vB.x;w[5]=vB.y;w[6]=vB.z;w[7]=vB.w;
@@ -101,19 +118,25 @@ export class Welt {
         for(int i=0;i<8;i++){if(w[i]<.012)continue;float b=max(H[i]-top+.2,0.);if(b<=0.)continue;vec3 c=C[i];float r=.95;
           if(i==0){c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));}else if(i==1){c=mix(vec3(dot(c,vec3(.33))),c,.7)*mix(vec3(.62,.78,.55),vec3(1.2,1.1,.95),smoothstep(.36,.62,gm));}else if(i==2)c*=mix(.75,1.2,gm);else if(i==3)c*=mix(vec3(.62,.62,.64),vec3(1.12,1.08,1.02),smoothstep(.3,.7,gm));
           else if(i==4){c*=mix(.84,.94,gm)*vec3(.97,.985,1.);r=.6;}else if(i==5){c*=.9;r=.16;}else if(i==6){c=mix(c*vec3(1.2,1.12,.98),texture(tF,vec3(P*.31,2.)).rgb*vec3(1.02,.98,.9),kiesT.w*smoothstep(.42,.6,texture(tN,vec3(P*.047,2.)).b));r=.8;c*=kiesT.rgb;}
+          #ifdef VULKAN
+          if(i==4)c=texture(tF,vec3(P*.3,6.)).rgb*.55+texture(tF,vec3(P*.085,6.)).rgb*.6;else if(i==5)c=texture(tF,vec3(P*.2,3.)).rgb;c=vul(i,c,gm);r=.93;
+          #endif
           col+=c*b;dn+=D[i]*b;ra+=r*b;sm+=b;}
         col/=sm;dn/=sm;gRa=ra/sm;float na=vL.w;col*=mix(1.,.45,na);gRa=mix(gRa,.42,na);
         float wf=smoothstep(60.,420.,ent),fel=w[3]+w[7]+w[2]*.6+.25*w[4];vec3 g3=texture(tN,vec3(vGP.zy*.011,3.)).rgb*ax.x+texture(tN,vec3(P*.011,3.)).rgb*ax.y+texture(tN,vec3(vGP.xy*.011,3.)).rgb*ax.z,g4=texture(tN,vec3(vGP.zy*.0024,7.)).rgb*ax.x+texture(tN,vec3(P*.0024,7.)).rgb*ax.y+texture(tN,vec3(vGP.xy*.0024,7.)).rgb*ax.z;
         col*=mix(1.,mix(.55,1.3,g3.b*.6+g4.b*.4),fel*(.35+.65*wf));vec2 gg=((g3.xy-.5)*2.6+(g4.xy-.5)*3.)*fel*(.3+.7*wf);
         diffuseColor.rgb=col;gNo=normalize(N0+dn*mix(1.,.45,smoothstep(20.,200.,ent))+vec3(gg.x*(1.-ax.x),gg.y*.5,gg.x*ax.x+gg.y*ax.y));
         float rand0=smoothstep(schM.z,schM.w,length(vGP.xz-schM.xy));gSu=vL.x*mix(1.,1.-vL.y,rand0);
+        #ifdef VULKAN
+        glimmen(w[5],P,ent,gNo);
+        #endif
         #endif`],
-      ['#include <roughnessmap_fragment>', 'float roughnessFactor=gRa;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNo,0.)).xyz);'], ...lichtChunk('gSu', 'vL.z')]);
+      ['#include <roughnessmap_fragment>', 'float roughnessFactor=gRa;'], ['#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNo,0.)).xyz);'], ['#include <emissivemap_fragment>', '#ifdef VULKAN\ntotalEmissiveRadiance+=gGl;\n#endif'], ...lichtChunk('gSu', 'vL.z')]);
     });
     // Felsen: Fotoscan, in Schneelagen oben zugeschneit
-    this.fm = {}; for (const n of ['moos', 'grau', 'block', 'stamm', 'stumpf']) { const m = this.fm[n] = new THREE.MeshStandardMaterial({ map: A[n], normalMap: A[n + '_n'], roughness: 0.92 }); m.userData.key = 'fels'; luft(m, s => {
+    this.fm = {}; for (const n of ['moos', 'grau', 'block', 'stamm', 'stumpf']) { const m = this.fm[n] = new THREE.MeshStandardMaterial({ map: A[n], normalMap: A[n + '_n'], roughness: 0.92 }); m.userData.key = 'fels'; luft(m, s => { s.uniforms.steinT = U.steinT;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 inf;varying vec3 vI,vWN;varying float vHo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvI=inf;vWN=normalize(mat3(instanceMatrix)*normal);vHo=position.y;');
-      s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec3 vI,vWN;varying float vHo;'], ['#include <color_fragment>', 'float sn=smoothstep(.35,.7,normalize(vWN).y+(diffuseColor.g-.3)*.4)*vI.z;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),sn);float fus=mix(.45,1.,smoothstep(0.,.55,vHo));'], ...lichtChunk('vI.x', '(vI.y*fus)')]);
+      s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec3 vI,vWN;varying float vHo;uniform vec3 steinT;'], ['#include <color_fragment>', 'diffuseColor.rgb*=steinT;float sn=smoothstep(.35,.7,normalize(vWN).y+(diffuseColor.g-.3)*.4)*vI.z;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.85,.9),sn);float fus=mix(.45,1.,smoothstep(0.,.55,vHo));'], ...lichtChunk('vI.x', '(vI.y*fus)')]);
     }); }
     // Tannen nah: Äste aus Karten (baum.js). Fern: acht Ansichten derselben Bäume.
     // Übergang vom Fernbild zum echten Baum: auf den letzten Metern lösen sich beide Punkt für Punkt ab
@@ -158,7 +181,7 @@ export class Welt {
           vec2 P=ort.xz;float gm=texture(tN,vec3(P*.0083,2.)).b*.55+texture(tN,vec3(P.yx*.0021+.3,3.)).b*.45;vec3 c=textureLod(tF,vec3((P+fu)*.3,0.),4.).rgb;c=mix(vec3(dot(c,vec3(.33))),c,.72)*mix(vec3(.5,.62,.5),vec3(.92,.86,.7),smoothstep(.35,.65,gm));vF=c*mix(.6,1.75,t)*mix(vec3(.85,1.,.85),vec3(1.25,1.08,.8),fract(hl.x*3.7+art.y));vF=mix(vF,c,smoothstep(6.,26.,di)*clamp(halmB*350.-.38,0.,.55));if(blu){float q=fract(art.y*311.);vF=q<.4?vec3(.85,.62,.04):q<.7?vec3(.8,.8,.76):vec3(.32,.12,.55);}vS=art.zw;`);
       s.fragmentShader = patch(s.fragmentShader, [['#include <common>', '#include <common>\nvarying vec3 vF;varying vec2 vS;'], ['#include <map_fragment>', 'diffuseColor.rgb=vF;'], ['#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection=1.;')], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vF*sunC*vS.x*(.05+.3*pow(max(dot(normalize(vWelt-cameraPosition),sunD),0.),4.));'], ...lichtChunk('vS.x', 'vS.y')]); });
     // Wasser: siehe wasser.js
-    this.wm = wasserMaterial(luft, patch, lichtChunk);
+    this.wm = wasserMaterial(luft, patch, lichtChunk); this.lm = lavaMaterial(luft, patch, lichtChunk);
     this.baut = new Bauten3D(luft, patch, lichtChunk); this.wes = new Wesen3D(luft, patch, lichtChunk); this.fig = new Figuren3D(luft, patch, lichtChunk); this.szene.add(this.wes.g, this.fig.g);
     this.holz = luft(new THREE.MeshStandardMaterial({ map: A.bohlen, normalMap: A.bohlen_n, roughness: 0.9 }));
     this.stahl = luft(new THREE.MeshStandardMaterial({ color: 0x5b6168, roughness: 0.45, metalness: 0.8 }));
@@ -167,8 +190,8 @@ export class Welt {
   // Eine neue Bergwelt aufbauen
   setze(b) {
     this.b = b; this.wo = null; const T = HIMMEL[b.def.himmel], g = this.land; g.traverse(o => { if (o.geometry && !o.userData.teil) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); g.clear();
-    U.sunD.value.set(...b.sun); U.luft.value.set(...T.luft); U.glut.value.set(...T.glut); U.dichte.value = T.dichte; U.kiesT.value.set(...(b.def.kies || [1, 1, 1, 1])); U.tal.value = -30; U.sunC.value.set(T.sonne).multiplyScalar(T.si / 5);
-    const u = this.hu; u.map.value = A['himmel_' + b.def.himmel]; u.w.value = T.w; u.k.value = T.k; u.dreh.value = b.def.sonne[0] * Math.PI / 180 - (T.bild - 0.5) * 2 * Math.PI; u.boden.value.set(...T.boden); if (b.def.schnee < 0.6) u.boden.value.set(0.22, 0.23, 0.25);
+    U.sunD.value.set(...b.sun); U.luft.value.set(...T.luft); U.glut.value.set(...T.glut); U.dichte.value = T.dichte; U.kiesT.value.set(...(b.def.kies || [1, 1, 1, 1])); U.tal.value = -30; U.steinT.value.set(...(b.vulkan ? [0.42, 0.39, 0.38] : [1, 1, 1])); if (!!b.vulkan !== 'VULKAN' in this.gm.defines) { if (b.vulkan) this.gm.defines.VULKAN = ''; else delete this.gm.defines.VULKAN; this.gm.needsUpdate = true; } U.sunC.value.set(T.sonne).multiplyScalar(T.si / 5);
+    const u = this.hu; u.map.value = A['himmel_' + (T.karte || b.def.himmel)]; u.w.value = T.w; u.k.value = T.k; u.dreh.value = b.def.sonne[0] * Math.PI / 180 - (T.bild - 0.5) * 2 * Math.PI; u.boden.value.set(...T.boden); if (b.def.schnee < 0.6 && !b.vulkan) u.boden.value.set(0.22, 0.23, 0.25);
     this.sonne.color.set(T.sonne); this.sonne.intensity = T.si; this.r.toneMappingExposure = T.exp;
     this.env?.dispose(); this.env = this.pm.fromScene(this.envS, 0, 0.1, 100); this.szene.environmentIntensity = 1; this.himmelL.color.setRGB(T.luft[0], T.luft[1], T.luft[2]).multiply(new THREE.Color(0.9, 1, 1.18)); this.himmelL.groundColor.setRGB(...u.boden.value.toArray()); this.licht();
     this.gelaende(); this.fern(); this.wald(); this.felsen(); this.kraut(); this.halme(); this.wasser(); this.bauten(); this.baut.setze(b, this.land);
@@ -183,7 +206,7 @@ export class Welt {
     const b = this.b, { nx, nz, H, W } = b, n1 = VV + 1, nr = n1 * n1 + 4 * n1, p = new Float32Array(nr * 3), n = new Float32Array(nr * 3), a = new Uint8Array(nr * 4), c = new Uint8Array(nr * 4), l = new Uint8Array(nr * 4); let mn = 1e9, mx = -1e9;
     const setz = (v, i, j, tief) => { i = Math.min(nx - 1, i); j = Math.min(nz - 1, j); const o = j * nx + i, h = H[o], x = i * C - b.hx, z = j * C + b.z0; p[v * 3] = x; p[v * 3 + 1] = h - tief; p[v * 3 + 2] = z; mn = Math.min(mn, h); mx = Math.max(mx, h);
       const dx = (H[j * nx + Math.min(nx - 1, i + 1)] - H[j * nx + Math.max(0, i - 1)]) / (2 * C), dz = (H[Math.min(nz - 1, j + 1) * nx + i] - H[Math.max(0, j - 1) * nx + i]) / (2 * C), q = 1 / Math.hypot(dx, 1, dz); n[v * 3] = -dx * q; n[v * 3 + 1] = q; n[v * 3 + 2] = -dz * q;
-      for (let k = 0; k < 4; k++) { a[v * 4 + k] = W[o * 8 + k]; c[v * 4 + k] = W[o * 8 + 4 + k]; } l[v * 4] = b.sonne[o] * 255; l[v * 4 + 1] = b.schatten[o] * 255; l[v * 4 + 2] = b.ao[o] * 255; const t = W[o * 8 + 6] > 20 ? b.tiefe(x, z) : null; l[v * 4 + 3] = t ? 255 * Math.min(1, Math.max(0, (t.d + 0.28) / 0.28)) : 0; };
+      for (let k = 0; k < 4; k++) { a[v * 4 + k] = W[o * 8 + k]; c[v * 4 + k] = W[o * 8 + 4 + k]; } l[v * 4] = b.sonne[o] * 255; l[v * 4 + 1] = b.schatten[o] * 255; l[v * 4 + 2] = b.ao[o] * 255; const t = W[o * 8 + 6] > 20 ? b.tiefe(x, z) : null; l[v * 4 + 3] = t && !t.b.lava ? 255 * Math.min(1, Math.max(0, (t.d + 0.28) / 0.28)) : 0; };
     for (let j = 0; j < n1; j++) for (let i = 0; i < n1; i++) setz(j * n1 + i, i0 + i * g, j0 + j * g, 0);
     const e = VV * g, re = i0 + e >= nx - 1, ob = j0 + e >= nz - 1; for (let k = 0; k < n1; k++) { const v = n1 * n1; setz(v + k, i0 + k * g, j0, j0 ? unten : 60); setz(v + n1 + k, i0 + k * g, j0 + e, ob ? 60 : unten); setz(v + 2 * n1 + k, i0, j0 + k * g, i0 ? unten : 60); setz(v + 3 * n1 + k, i0 + e, j0 + k * g, re ? 60 : unten); }
     const s = VV * C * g / 2, x = i0 * C - b.hx + s, z = j0 * C + b.z0 + s, at = { position: new THREE.BufferAttribute(p, 3), normal: new THREE.BufferAttribute(n, 3), wa: new THREE.BufferAttribute(a, 4, true), wb: new THREE.BufferAttribute(c, 4, true), li: new THREE.BufferAttribute(l, 4, true) };
@@ -230,7 +253,8 @@ export class Welt {
   // Fernberge auf einfachen Geräten mit einem Viertel der Dreiecke
   fernNetz() { const m = this.fernM; if (!m) return; if (!this.stufe && !this.fernI[0]) { const n = 301, I = []; for (let j = 0; j < n - 1; j += 2) for (let i = 0; i < n - 1; i += 2) { const a = j * n + i, c = a + 2 * n; I.push(a, c, a + 2, c, c + 2, a + 2); } this.fernI[0] = new THREE.BufferAttribute(new Uint32Array(I), 1); } m.geometry.setIndex(this.fernI[this.stufe ? 1 : 0]); }
   wald() {
-    const b = this.b, r = rand(5), L = b.baeume.map(t => [t.x, t.y, t.z, t.s, t.a, t.f, t.art, b.bilin(t.x, t.z, b.sonne)]), wg = b.rise * b.def.wald[1];
+    const b = this.b, r = rand(5), L = b.baeume.filter(t => t.art < 3).map(t => [t.x, t.y, t.z, t.s, t.a, t.f, t.art, b.bilin(t.x, t.z, b.sonne)]), wg = b.rise * b.def.wald[1];
+    this.urwald = b.vulkan ? new Urwald(b, luft, patch, lichtChunk) : null; if (this.urwald) this.land.add(this.urwald.g);
     // Wald auch außerhalb des Fahrgebiets, damit die Landschaft weitergeht
     for (let i = 0; i < 26000 && L.length < b.baeume.length + 7000; i++) { const q = 1 - r() ** 0.6, x = (r() < 0.5 ? -1 : 1) * (b.hx + 4 + q * 1150), z = -700 + r() * (b.L + 900); let xx = r() < 0.3 ? (r() - 0.5) * 2 * b.hx : x, zz = xx === x ? z : b.z0 - 6 - r() * 900; if (b.region) { const w = Math.floor(r() * 4), q = b.hx + 5 + (1 - r() ** 0.55) * 1000, t = (r() - 0.5) * 2 * q; xx = [t, q, t, -q][w]; zz = b.hx + [-q, t, q, t][w]; } const y = b.fern(xx, zz); if (b.taeler && Math.abs(b.bachAbstand(xx, zz)[0]) < 12 || y > wg || b.N.fbm(xx / 260, zz / 260, 4) + b.N.fbm(xx / 60, zz / 60, 2) * 0.5 < -0.02) continue; const e = Math.abs(b.fern(xx + 6, zz) - y) + Math.abs(b.fern(xx, zz + 6) - y); if (e > 8.5) continue; L.push([xx, y - 0.6, zz, 0.75 + r() * 0.6, r() * 6.28, r(), Math.floor(r() * 2.3), 1]); }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -240,10 +264,10 @@ export class Welt {
     { const N = 1500, w = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'uv', 'normal']) w.setAttribute(k, g.attributes[k]); w.setIndex(g.index); for (const k of ['ort', 'art']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); a.setUsage(THREE.DynamicDrawUsage); w.setAttribute(k, a); } w.instanceCount = 0; const m = this.wurf = new THREE.Mesh(w, this.tLeer ||= new THREE.MeshBasicMaterial({ map: A.tannen_fern, alphaTest: 0.4, side: THREE.DoubleSide, colorWrite: false, depthWrite: false })); m.userData.n = 0; m.frustumCulled = false; m.castShadow = true; m.customDepthMaterial = this.tWurf; m.onBeforeShadow = () => { w.instanceCount = m.userData.n; }; m.onAfterShadow = () => { w.instanceCount = 0; }; this.land.add(m); }
   }
   // Ferne Bäume, deren Schatten in die Schattenkarte fallen. Die nahen werfen ihn mit ihrem Netz
-  wuerfe(cx, cz, S) { const m = this.wurf; if (!m) return; const O = m.geometry.attributes.ort, E = m.geometry.attributes.art, nah = this.nahB || new Set(); let n = 0; for (const t of this.b.baeume) { if (Math.abs(t.x - cx) > S || Math.abs(t.z - cz) > S || n >= O.count || nah.has(t)) continue; O.setXYZW(n, t.x, t.y, t.z, t.s); E.setXYZW(n++, t.a, t.f, t.art, 1); } m.userData.n = n; O.needsUpdate = E.needsUpdate = true; }
+  wuerfe(cx, cz, S) { const m = this.wurf; if (!m) return; const O = m.geometry.attributes.ort, E = m.geometry.attributes.art, nah = this.nahB || new Set(); let n = 0; for (const t of this.b.baeume) { if (Math.abs(t.x - cx) > S || Math.abs(t.z - cz) > S || n >= O.count || t.art > 2 || nah.has(t)) continue; O.setXYZW(n, t.x, t.y, t.z, t.s); E.setXYZW(n++, t.a, t.f, t.art, 1); } m.userData.n = n; O.needsUpdate = E.needsUpdate = true; }
   felsen() {
     this.fg ||= A.felsen.map(f => f.lod.map(l => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.p.map(v => v / 1000), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(l.n.map(v => v / 100), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(l.u.map(v => v / 8192), 2)); g.setIndex(l.i); return g; }));
-    const b = this.b; for (const s of b.steine) { const o = b.boden(s.x, s.z); s.sn = o.lage === 4 || o.lage === 5 ? 1 : 0; s.li = b.sonneBei(s.x, s.z); s.lo = b.bilin(s.x, s.z, b.sonne); s.ao = b.bilin(s.x, s.z, b.ao); }
+    const b = this.b; for (const s of b.steine) { const o = b.boden(s.x, s.z); s.sn = !b.vulkan && (o.lage === 4 || o.lage === 5) ? 1 : 0; s.li = b.sonneBei(s.x, s.z); s.lo = b.bilin(s.x, s.z, b.sonne); s.ao = b.bilin(s.x, s.z, b.ao); }
     this.fi = A.felsen.map((f, k) => { const n = b.steine.filter(s => s.k === k).length; return this.fg[k].map((geo, l) => { const q = geo.clone(), m = Math.max(1, n); q.setAttribute('inf', new THREE.InstancedBufferAttribute(new Float32Array(m * 3), 3)); const im = new THREE.InstancedMesh(q, this.fm[f.tex], m); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; if (l) im.castShadow = false; this.land.add(im); return im; }); });
   }
   kraut() {
@@ -257,7 +281,7 @@ export class Welt {
   }
   halmZelle(i, j) {
     const k = i * 4096 + j; let L = this.hz.get(k); if (L) return L; L = []; const b = this.b, r = rand(i * 5381 + j * 1777 + 3), Q = 6;
-    for (let n = 0; n < 270; n++) { const x = (i + r()) * Q, z = (j + r()) * Q, q = r(), s = r(), a = r(), f = r(); if (Math.abs(x) > b.hx - 2 || z < b.z0 + 2 || z > b.Z1 - 2) continue; const w = (Math.round((z - b.z0) / C) * b.nx + Math.round((x + b.hx) / C)) * 8, wi = (b.W[w] + b.W[w + 1] * 0.13 + b.W[w + 7] * 0.35 + b.W[w + 6] * 0.1 + b.W[w + 2] * 0.05 - (b.W[w + 4] + b.W[w + 5]) * 0.6) / 255, t = b.tiefe(x, z), uf = t && t.d > -0.75 && b.W[w + 4] < 60 ? Math.max(0, b.N.n(x / 4.1 + 7, z / 4.1) + 0.25) : 0; if (q > wi + uf || (t && t.d > -0.07)) continue; if (b.brueckeBei(x, z, 0.4) || b.strAb?.(x, z) < 5) continue; L.push(x, b.hoehe(x, z) - 0.02, z, 0.1 + 0.2 * s * s + uf * 0.3 + 0.09 * Math.max(0, b.N.n(x / 7, z / 7)), a * 6.28, f, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
+    for (let n = 0; n < 270; n++) { const x = (i + r()) * Q, z = (j + r()) * Q, q = r(), s = r(), a = r(), f = r(); if (Math.abs(x) > b.hx - 2 || z < b.z0 + 2 || z > b.Z1 - 2) continue; const w = (Math.round((z - b.z0) / C) * b.nx + Math.round((x + b.hx) / C)) * 8, wi = (b.W[w] + b.W[w + 1] * 0.13 + b.W[w + 7] * 0.35 + b.W[w + 6] * 0.1 + b.W[w + 2] * 0.05 - (b.W[w + 4] + b.W[w + 5]) * 0.6) / 255, t = b.tiefe(x, z), uf = t && !t.b.lava && t.d > -0.75 && b.W[w + 4] < 60 ? Math.max(0, b.N.n(x / 4.1 + 7, z / 4.1) + 0.25) : 0; if (q > wi + uf || (t && t.d > -0.07)) continue; if (b.brueckeBei(x, z, 0.4) || b.strAb?.(x, z) < 5) continue; L.push(x, b.hoehe(x, z) - 0.02, z, 0.1 + 0.2 * s * s + uf * 0.3 + 0.09 * Math.max(0, b.N.n(x / 7, z / 7)), a * 6.28, f, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
     if (this.hz.size > 500) this.hz.clear(); L = new Float32Array(L); this.hz.set(k, L); return L;
   }
   krautZelle(i, j) {
@@ -266,10 +290,10 @@ export class Welt {
       let c, g; if (wa > wi) { c = f < 0.6 ? 6 + (f < 0.3 ? 1 : 0) : f < 0.7 ? 4 : 0; g = c > 5 ? 0.5 + s * 0.5 : 0.6 + s * 0.5; } else { if (f > 0.55) continue; c = f < 0.07 ? 5 : f < 0.14 ? 4 : f < 0.4 ? 0 : 3; g = 0.45 + s * 0.45; } L.push(x, b.hoehe(x, z) - 0.05, z, g, a * 6.28, c, b.sonneBei(x, z) * 0.35 + b.bilin(x, z, b.sonne) * 0.65, b.bilin(x, z, b.ao)); }
     if (this.kz.size > 900) this.kz.clear(); this.kz.set(k, L); return L;
   }
-  wasser() { for (const m of wasserNetze(this.b, this.wm)) this.land.add(m); this.faelle = this.b.taeler ? new Wasserfaelle(this.b, luft, patch, lichtChunk, this.stufe) : null; if (this.faelle) this.land.add(this.faelle.g); this.kiesel = new Kiesel(this.b, this.fm.grau); this.land.add(this.kiesel.m); }
+  wasser() { for (const m of wasserNetze(this.b, this.wm)) this.land.add(m); this.vulkan = this.b.vulkan ? new Vulkanwelt(this.b, U, luft) : null; if (this.vulkan) { for (const m of wasserNetze(this.b, this.lm, true)) { m.renderOrder = 0; this.land.add(m); } this.land.add(this.vulkan.g); } this.faelle = this.b.taeler ? new Wasserfaelle(this.b, luft, patch, lichtChunk, this.stufe) : null; if (this.faelle) this.land.add(this.faelle.g); this.kiesel = new Kiesel(this.b, this.fm.grau); this.land.add(this.kiesel.m); }
   bauten() {
     const b = this.b, box = (w, h, d, x, y, z, uv = 1) => { const g = new THREE.BoxGeometry(w, h, d), U0 = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < U0.count; i++) { const a = Math.abs(N.getX(i)), c = Math.abs(N.getY(i)), L = [P.getX(i), P.getY(i), P.getZ(i)], lang = w >= d && w >= h ? 0 : d >= h ? 2 : 1, q = a > 0.5 ? [2, 1] : c > 0.5 ? [0, 2] : [0, 1], o = q[0] === lang ? q[1] : q[0]; U0.setXY(i, (L[lang] + x * 0.37 + z * 0.61) * 0.5 * uv, (L[o] + z * 1.37 + x) * 0.42 * uv); } g.translate(x, y, z); return g; };
-    for (const q of b.bruecken) { const T = [], L = 2 * q.hl; for (let i = 0; i < L / 0.3; i++) T.push(box(2 * q.hw + (i % 3) * 0.05, 0.09, 0.27, (i * 7 % 5 - 2) * 0.012, -0.005 + (i * 13 % 4) * 0.004, -q.hl + 0.15 + i * 0.3)); for (const s of [-1, 1]) { T.push(box(0.24, 0.24, L, s * (q.hw - 0.12), 0.14, 0)); T.push(box(0.4, 0.5, L, s * 1.5, -0.3, 0)); for (let k = -1; k <= 1; k += 0.5) T.push(box(0.14, 1.15, 0.14, s * (q.hw + 0.05), 0.5, k * (q.hl - 0.3))); T.push(box(0.1, 0.12, L, s * (q.hw + 0.05), 1.02, 0)); T.push(box(0.09, 0.1, L, s * (q.hw + 0.05), 0.6, 0)); T.push(box(2 * q.hw + 0.9, 1.6, 0.7, 0, -0.92, s * (q.hl - 0.9))); }
+    for (const q of b.bruecken) { if (q.stein) { this.land.add(steinbruecke(q, b, this.gm)); continue; } const T = [], L = 2 * q.hl; for (let i = 0; i < L / 0.3; i++) T.push(box(2 * q.hw + (i % 3) * 0.05, 0.09, 0.27, (i * 7 % 5 - 2) * 0.012, -0.005 + (i * 13 % 4) * 0.004, -q.hl + 0.15 + i * 0.3)); for (const s of [-1, 1]) { T.push(box(0.24, 0.24, L, s * (q.hw - 0.12), 0.14, 0)); T.push(box(0.4, 0.5, L, s * 1.5, -0.3, 0)); for (let k = -1; k <= 1; k += 0.5) T.push(box(0.14, 1.15, 0.14, s * (q.hw + 0.05), 0.5, k * (q.hl - 0.3))); T.push(box(0.1, 0.12, L, s * (q.hw + 0.05), 1.02, 0)); T.push(box(0.09, 0.1, L, s * (q.hw + 0.05), 0.6, 0)); T.push(box(2 * q.hw + 0.9, 1.6, 0.7, 0, -0.92, s * (q.hl - 0.9))); }
       const m = new THREE.Mesh(mergeGeometries(T), this.holz); m.position.set(q.x, q.y, q.z); m.rotation.y = Math.atan2(-q.tz, q.tx); m.castShadow = m.receiveShadow = true; this.land.add(m); }
     if (b.strasse) { this.fahnen = []; return this.tore(box); }
     this.fahnen = (b.gip || [b.gipfel]).map(G => this.fahne(G, box)); if (!b.region) return;
@@ -290,14 +314,14 @@ export class Welt {
   // Steinmann mit Mast und Fahne
   fahne(G, box) {
     const b = this.b, y = b.hoehe(G.x, G.z + 5), f = new THREE.Group(); f.position.set(G.x, y, G.z + 5); const mast = new THREE.Mesh(box(0.13, 5.6, 0.13, 0, 2.8, 0), this.holz); mast.castShadow = true; const tuch = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.05, 14, 6).translate(0.98, 4.95, 0), luft(new THREE.MeshStandardMaterial({ color: 0xd8261c, side: THREE.DoubleSide, roughness: 0.8 }))); tuch.castShadow = true; f.add(mast, tuch);
-    const r = rand(3), sn = b.region ? b.boden(G.x, G.z).lage === 4 : b.def.schnee < 0.8; for (let i = 0; i < 26; i++) { const h = Math.floor(i / 9), k = 3 + Math.floor(r() * 5), g = this.fg[k][1], s = (0.42 - h * 0.09) * (0.8 + r() * 0.4), m = new THREE.InstancedMesh(g.clone().setAttribute('inf', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, sn && h > 1 ? 0.6 : 0]), 3)), this.fm.grau, 1); const a = i * 2.4, R = 0.62 - h * 0.18; m.setMatrixAt(0, new THREE.Matrix4().makeRotationY(r() * 6).scale(new THREE.Vector3(s, s, s)).setPosition(Math.cos(a) * R, h * 0.34 - 0.05, Math.sin(a) * R)); m.castShadow = true; f.add(m); } this.land.add(f); return { x: G.x, z: G.z, g: f, tuch };
+    const r = rand(3), sn = b.vulkan ? 0 : b.region ? b.boden(G.x, G.z).lage === 4 : b.def.schnee < 0.8; for (let i = 0; i < 26; i++) { const h = Math.floor(i / 9), k = 3 + Math.floor(r() * 5), g = this.fg[k][1], s = (0.42 - h * 0.09) * (0.8 + r() * 0.4), m = new THREE.InstancedMesh(g.clone().setAttribute('inf', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, sn && h > 1 ? 0.6 : 0]), 3)), this.fm.grau, 1); const a = i * 2.4, R = 0.62 - h * 0.18; m.setMatrixAt(0, new THREE.Matrix4().makeRotationY(r() * 6).scale(new THREE.Vector3(s, s, s)).setPosition(Math.cos(a) * R, h * 0.34 - 0.05, Math.sin(a) * R)); m.castShadow = true; f.add(m); } this.land.add(f); return { x: G.x, z: G.z, g: f, tuch };
   }
 
   // Nahbereich um die Kamera neu bestücken
   umgebung(x, z) {
     const b = this.b, M = this.M4 ||= new THREE.Matrix4(), q = this.Q ||= new THREE.Quaternion(), up = this.Y ||= new THREE.Vector3(0, 1, 0), v = this.V1 ||= new THREE.Vector3(), sc = this.V2 ||= new THREE.Vector3();
     if (this.felder) { for (const f of this.felder) if (f.fein) this.stufen(x, z, f.fein); this.fehlt = 1; } else this.stufen(x, z, this.kacheln);
-    const n = [0, 0, 0]; this.nahB = new Set(); this.wo2 = null; for (const t of b.baeume) { const d = Math.hypot(t.x - x, t.z - z); if (d > U.nahD.value * 1.25 + 21 || n[t.art] >= 200) continue; this.nahB.add(t); M.compose(v.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.a), sc.set(t.s, t.s, t.s)); for (const m of this.nah[t.art]) { m.setMatrixAt(n[t.art], M); m.geometry.attributes.art.setXYZW(n[t.art], t.a, t.f, t.art, b.bilin(t.x, t.z, b.sonne)); } n[t.art]++; } this.nah.forEach((p, k) => p.forEach(m => { m.count = n[k]; m.instanceMatrix.needsUpdate = m.geometry.attributes.art.needsUpdate = true; }));
+    const n = [0, 0, 0]; this.nahB = new Set(); this.wo2 = null; this.urwald?.stelle(x, z, this.stufe); for (const t of b.baeume) { if (t.art > 2) continue; const d = Math.hypot(t.x - x, t.z - z); if (d > U.nahD.value * 1.25 + 21 || n[t.art] >= 200) continue; this.nahB.add(t); M.compose(v.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.a), sc.set(t.s, t.s, t.s)); for (const m of this.nah[t.art]) { m.setMatrixAt(n[t.art], M); m.geometry.attributes.art.setXYZW(n[t.art], t.a, t.f, t.art, b.bilin(t.x, t.z, b.sonne)); } n[t.art]++; } this.nah.forEach((p, k) => p.forEach(m => { m.count = n[k]; m.instanceMatrix.needsUpdate = m.geometry.attributes.art.needsUpdate = true; }));
     const c = this.fi.map(() => [0, 0]); for (const s of b.steine) { const d = Math.hypot(s.x - x, s.z - z); if (d > (90 + s.R * 420) * (this.stufe ? 1 : 0.38)) continue; const l = d < (28 + s.R * 22) * [0.35, 0.7, 1][this.stufe] ? 0 : 1, m = this.fi[s.k][l], i = c[s.k][l]++; M.compose(v.set(s.x, s.y, s.z), q.setFromAxisAngle(up, s.a), sc.set(s.s, s.s, s.s)); m.setMatrixAt(i, M); m.geometry.attributes.inf.setXYZ(i, this.stufe && Math.hypot(s.x - U.schM.value.x, s.z - U.schM.value.y) < U.schM.value.z ? s.lo : s.li, s.ao, s.sn); } this.fi.forEach((p, k) => p.forEach((m, l) => { m.count = c[k][l]; for (const a of [m.instanceMatrix, m.geometry.attributes.inf]) { a.clearUpdateRanges(); if (m.count) { a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true; } } }));
     this.kiesel.stelle(x, z, this.stufe);
     const g = this.kg, O = g.attributes.ort.array, E = g.attributes.art.array, R = [3, 5, 9][this.stufe], i0 = Math.floor(x / 6), j0 = Math.floor(z / 6); let o = 0; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const e = i * i + j * j; if (e > R * R) continue; const L = this.krautZelle(i0 + i, j0 + j), st = e > 30 ? 2 : 1; for (let k = 0; k < L.length && o < this.kN; k += 8 * st) { for (let y = 0; y < 4; y++) { O[o * 4 + y] = L[k + y]; E[o * 4 + y] = L[k + 4 + y]; } o++; } } g.instanceCount = o; g.attributes.ort.needsUpdate = g.attributes.art.needsUpdate = true;
@@ -313,6 +337,7 @@ export class Welt {
     const sm = (this.V8 ||= new THREE.Vector3()).set(mx, this.b.fern(mx, mz), mz), d = U.sunD.value, r = this.V3 ||= new THREE.Vector3(), u = this.V4 ||= new THREE.Vector3(), p = this.V5 ||= new THREE.Vector3(); r.set(d.z, 0, -d.x).normalize(); u.crossVectors(d, r); const a = Math.round(sm.dot(r) / st) * st, b = Math.round(sm.dot(u) / st) * st, e = sm.dot(d); p.set(0, 0, 0).addScaledVector(r, a).addScaledVector(u, b).addScaledVector(d, e); s.target.position.copy(p); s.position.copy(p).addScaledVector(d, 260);
     for (const f of this.fahnen || []) { const nah = Math.hypot(f.x - z.x, f.z - z.z); f.g.visible = nah < 700; if (nah > 150 && f.weht) continue; f.weht = true; const P = f.tuch.geometry.attributes.position, t = U.zeit.value; for (let i = 0; i < P.count; i++) { const x = P.getX(i); P.setZ(i, Math.sin(x * 3.4 - t * 7) * 0.13 * x); } P.needsUpdate = true; f.tuch.geometry.computeVertexNormals(); }
     if (this.faelle) this.faelle.bild(U.zeit.value, (this.V6 ||= new THREE.Vector3()).setFromColor(U.sunC.value).multiplyScalar(0.7).addScalar(0.4), innerHeight * this.r.getPixelRatio() * 0.9);
+    this.vulkan?.bild(z, innerHeight * this.r.getPixelRatio() * 0.9, this.stufe);
     this.baut.bild(dt, k.position); if (this.b.leben) for (const g of [this.wes, this.fig]) g.stelle(this.b.leben.W, k.position, this.stufe);
     if (this.stufe > 1) this.comp.render(dt); else this.r.render(this.szene, k);
   }

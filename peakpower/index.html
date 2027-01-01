@@ -11,16 +11,17 @@
 </head>
 <body data-modus="laden">
 <canvas id="bild"></canvas>
-<div id="laden"><h1>Peak Power</h1><p id="ladeT" role="status">Berge, Bäume und Felsen werden geladen …</p><div class="lb"><i id="balken"></i></div></div>
+<div id="laden" class="start"><h1>Peak Power</h1><picture><source media="(orientation:portrait)" srcset="assets/klein/start_hoch.webp 720w, assets/start_hoch.webp 1440w" sizes="max(100vw,56vh)"><img src="assets/klein/start_quer.webp" srcset="assets/klein/start_quer.webp 1280w, assets/start_quer.webp 2560w" sizes="max(100vw,178vh)" alt="" fetchpriority="high"></picture><div id="szene"></div><p id="ladeT" role="status">Berge, Bäume und Felsen werden geladen …</p><div class="lb"><i id="balken"></i></div></div>
 
 <main id="menue" hidden>
   <header><h1>Peak Power</h1><p>So hoch wie möglich, so schnell wie möglich. Nur mit Strom.</p></header>
-  <section id="mBerg" aria-label="Berg wählen">
-    <nav id="berge"></nav>
+  <section id="mBerg" aria-label="Strecke wählen">
+    <div id="arten" role="group" aria-label="Streckenart"></div>
+    <nav id="berge" aria-label="Strecke"></nav>
     <div class="tafel"><h2 id="bName"></h2><p id="bInfo"></p><div id="bDaten"></div><p id="bBest"></p><button id="bNeu" hidden>Von vorn beginnen</button></div>
   </section>
   <section id="mAuto" aria-label="Fahrzeug wählen"><div id="autos"></div><div class="tafel"><p id="aInfo"></p><div id="aWerte"></div></div></section>
-  <footer><button id="start">Losfahren</button><button id="mMehr" aria-expanded="false" aria-controls="mOpt">Menü</button><div class="klein" id="mOpt" hidden><button id="kind" aria-pressed="false">Kindermodus</button><button id="mWeg">Navi</button><button id="hq">Grafik</button><button id="tonK" aria-pressed="true">Ton</button><button id="voll" aria-pressed="false">Vollbild</button><button id="eigenK">Eigenes Modell</button><button id="quellen">Quellen</button></div></footer>
+  <footer><button id="start">Losfahren</button><button id="mMehr" aria-expanded="false" aria-controls="mOpt">Menü</button><div class="klein" id="mOpt" hidden><button id="kind" aria-pressed="false">Kindermodus</button><button id="mWeg">Navi</button><button id="hq">Grafik</button><button id="aufl" hidden>Auflösung</button><button id="tonK" aria-pressed="true">Ton</button><button id="voll" aria-pressed="false">Vollbild</button><button id="eigenK">Eigenes Modell</button><button id="quellen">Quellen</button></div></footer>
 </main>
 
 <div id="hud" hidden>
@@ -36,9 +37,9 @@
 </div>
 
 <div id="pause" role="dialog" aria-label="Menü" hidden><h2>Menü</h2><button id="pWeiter" class="gelb">Weiterfahren</button>
-  <div class="opt"><button id="pReset" title="Taste R">Zurücksetzen</button><button id="pDrohne" title="Taste F">Drohne</button><button id="pKam" title="Taste C"></button><button id="pNavi" title="Taste N"></button><button id="pKarte" title="Taste M">Karte</button><button id="pGrafik">Grafik</button><button id="pTon">Ton</button><button id="pVoll" title="Taste V">Vollbild</button><button id="pHilfe" aria-expanded="false" aria-controls="hilfe">Bedienung</button></div>
+  <div class="opt"><button id="pReset" title="Taste R">Zurücksetzen</button><button id="pDrohne" title="Taste F">Drohne</button><button id="pKam" title="Taste C"></button><button id="pNavi" title="Taste N"></button><button id="pKarte" title="Taste M">Karte</button><button id="pGrafik">Grafik</button><button id="pAufl" hidden>Auflösung</button><button id="pTon">Ton</button><button id="pVoll" title="Taste V">Vollbild</button><button id="pHilfe" aria-expanded="false" aria-controls="hilfe">Bedienung</button></div>
   <div id="hilfe" hidden><dl class="nurTouch"><dt>Rechter Daumen</dt><dd>Lenken, stufenlos nach links und rechts</dd><dt>Linker Daumen</dt><dd>Hoch gibt Gas, runter bremst bis zum Stand, nochmal runter fährt rückwärts</dd><dt>Überall greifen</dt><dd>Der Knüppel entsteht da, wo dein Daumen aufsetzt</dd><dt>Oben wischen</dt><dd>Umsehen</dd></dl><p class="regel">Abstand halten: Wer Tieren oder Wanderern zu nahe kommt, hört ein NEIN! und die Fahrt ist vorbei. Wer Hütten, Zäune, Gatter, Masten, Windräder oder Solarfelder rammt, zahlt Strafe in Sekunden.</p><dl class="nurTasten"><dt>Pfeile, WASD</dt><dd>Fahren, Bremse ist auch Rückwärtsgang</dd><dt>Leertaste</dt><dd>Handbremse</dd><dt>N</dt><dd>Navi: Augmented Reality, Ladestation, Karte mit oder ohne Standort, aus</dd><dt>M</dt><dd>Wanderkarte mit Höhenlinien</dd><dt>F</dt><dd>Drohne: Route weit voraus, Brücken und Ladestationen, kostet etwas Akku</dd><dt>R</dt><dd>Zurücksetzen, bei Fahrten auf Zeit 5 s Strafe</dd><dt>V</dt><dd>Vollbild</dd><dt>C, Maus ziehen</dt><dd>Ansicht wechseln, umsehen</dd></dl></div>
-  <div class="opt"><button id="pNeu">Neu starten</button><button id="pEnde">Fahrt werten</button></div></div>
+  <div class="opt"><button id="pNeu">Neu starten</button><button id="pEnde">Fahrt beenden</button></div></div>
 <div id="ende" class="karte" role="dialog" aria-label="Ergebnis" hidden><h2 id="eTitel"></h2><div id="eWert"></div><p id="eText"></p><p id="eNeu"></p><div class="reihe"><button id="eNoch" class="gelb">Noch einmal</button><button id="eMenue">Berg und Fahrzeug wählen</button></div></div>
 <div id="nein" role="alertdialog" aria-labelledby="nGross" aria-describedby="nText" hidden><h2 id="nGross">NEIN!</h2><p id="nText"></p><p id="nZusatz"></p><div class="reihe"><button id="nNoch" class="gelb">Noch einmal</button><button id="nMenue">Startbildschirm</button></div></div>
 <div id="fund" class="karte" role="dialog" aria-label="Fahrzeug gefunden" hidden><h2 id="fName"></h2><p id="fText"></p><div class="reihe"><button id="fJa" class="gelb">Einsteigen</button><button id="fNein"></button></div></div>

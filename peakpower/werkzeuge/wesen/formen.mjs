@@ -3,17 +3,20 @@ import { rauschen } from '../../js/berg.js';
 const N = rauschen(7), sq = v => v * v;
 export const fb = (x, y, z, s, o = 3) => (N.fbm(x / s + z * 0.31 / s, y / s + 9, o) + N.fbm(z / s + 4, (y + x * 0.7) / s, o));
 // Gelenke: [Name, Drehpunkt y, z, Art, Phase]. Arten siehe Shader in leben3d.js
-class Form {
+export class Form {
   constructor(vox) { this.p = []; this.r = []; this.g = [[0, 0, 0, 0]]; this.gn = {}; this.vox = vox; this.k = 0.05; }
   gel(n, y, z, art, ph = 0) { this.g.push([y, z, art, ph]); this.gn[n] = this.g.length - 1; }
   j(o) { return [o.j1 ? this.gn[o.j1] : 0, o.j2 ? this.gn[o.j2] : 0]; }
   kap(a, b, ra, rb, o = {}) { this.p.push({ t: 0, a, b, ra, rb, ...o, j: this.j(o) }); return this; }
   ell(c, r, o = {}) { const w = o.w || [0, 0, 0], [cx, sx, cy, sy, cz, sz] = w.flatMap(v => [Math.cos(v), Math.sin(v)]); this.p.push({ t: 1, c, r, M: [cx, sx, cy, sy, cz, sz], ...o, j: this.j(o) }); return this; }
+  platte(c, r, o = {}) { this.ell(c, r, o); const q = this.p[this.p.length - 1]; q.t = 2; q.e = o.e || 1.35; return this; }
   // Röhre entlang Punkten für Hörner, Stöcke, Schwänze: P = [[x,y,z,r]…]
   rohr(P, f, o = {}) { this.r.push({ P, f, n: o.n || 6, rill: o.rill || 0, m: o.m || 0, j: this.j(o), fein: o.fein }); return this; }
   paar(fn) { for (const s of [1, -1]) fn(s, s > 0 ? 'L' : 'R'); return this; }
 }
 export function abst(q, x, y, z) {
+  if (q.t === 2) { // dünne Platte (Rückenplatten, Nackenschild): r = [halbe Dicke, Höhe, Länge], e: 2 rund, 1 Raute
+    let a = x - q.c[0], b = y - q.c[1], c = z - q.c[2]; const M = q.M; [b, c] = [b * M[0] + c * M[1], -b * M[1] + c * M[0]];[a, c] = [a * M[2] - c * M[3], a * M[3] + c * M[2]];[a, b] = [a * M[4] + b * M[5], -a * M[5] + b * M[4]]; const r = q.r, k = (Math.abs(b / r[1]) ** q.e + Math.abs(c / r[2]) ** q.e) ** (1 / q.e); return Math.max((k - 1) * Math.min(r[1], r[2]) * 0.8, Math.abs(a) - r[0] * (1.25 - 0.75 * Math.min(1, k))); }
   if (q.t) { let a = x - q.c[0], b = y - q.c[1], c = z - q.c[2]; const M = q.M; [b, c] = [b * M[0] + c * M[1], -b * M[1] + c * M[0]];[a, c] = [a * M[2] - c * M[3], a * M[3] + c * M[2]];[a, b] = [a * M[4] + b * M[5], -a * M[5] + b * M[4]]; const r = q.r, k0 = Math.hypot(a / r[0], b / r[1], c / r[2]), k1 = Math.hypot(a / sq(r[0]), b / sq(r[1]), c / sq(r[2])); return k0 < 1e-6 ? -Math.min(...r) : k0 * (k0 - 1) / k1; }
   const ax = q.b[0] - q.a[0], ay = q.b[1] - q.a[1], az = q.b[2] - q.a[2], l = ax * ax + ay * ay + az * az, px = x - q.a[0], py = y - q.a[1], pz = z - q.a[2], t = Math.max(0, Math.min(1, (px * ax + py * ay + pz * az) / l)); return Math.hypot(px - ax * t, py - ay * t, pz - az * t) - (q.ra + (q.rb - q.ra) * t);
 }

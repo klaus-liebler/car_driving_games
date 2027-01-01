@@ -20,7 +20,7 @@ export async function lade(lagen, fortschritt, klein) {
   for (const n of FIGUREN) tex('fig_' + n, true, t => { modellbild(t); randlos(t); });
   for (const n of TAFEL) tex(n, true, randlos);
   for (const n of HIMMEL) tex(n, false, himmelsbild);
-  for (const n of ['felsen', 'tannen', 'wesen', 'figuren']) if (!A[n] && !A[n + 'N']) jobs.push(() => ladeJson(A, n));
+  tex('sperber_lack', true, null); for (const n of ['felsen', 'tannen', 'wesen', 'figuren', 'sperber']) if (!A[n] && !A[n + 'N']) jobs.push(() => ladeJson(A, n));
   // Bodenlagen als Texturstapel, damit ein Material alle Untergründe mischen kann
   const S = klein ? 512 : 1024, B = [stapel(A, 'boden', lagen, ort, { S, ani, srgb: true }), stapel(A, 'bodenN', lagen, n => ort(n + '_n'), { S, ani })]; for (const b of B) jobs.push(...b.jobs);
   if (!await alle(jobs, fortschritt)) A.fehler = true; for (const b of B) b.fertig();

@@ -1,7 +1,8 @@
 // Klang: Elektromotoren, Reifen, Wasser, Wind und Schläge, alles berechnet
 import { Klang } from '../../car_driving_common/js/klang.js';
 import { KLAENGE, RATE, bodenklang } from './boeden.js';
-const LAGE = ['wiese', 'wald', 'geroell', 'fels', 'schnee', 'eis', 'kies', 'schrofen']; // Reihenfolge wie LAGEN in berg.js
+const LAGE = ['wiese', 'wald', 'geroell', 'fels', 'schnee', 'eis', 'kies', 'schrofen'];  // Reihenfolge wie LAGEN in berg.js
+const VLAGE = ['wiese', 'wald', 'geroell', 'fels', 'kies', 'geroell', 'kies', 'schrofen']; // Vulkanregion: Asche klingt wie feiner Kies
 // Lautstärke des Rollens, Einzelklänge je Meter, Lautstärke der Einzelklänge
 const ART = { wiese: [0.2, 0.5, 0.1], wald: [0.26, 1.1, 0.13], geroell: [0.42, 1.7, 0.24], fels: [0.24, 0.35, 0.07], schnee: [0.36, 1.5, 0.17], eis: [0.17, 0.3, 0.07], kies: [0.38, 1.6, 0.17], schrofen: [0.3, 0.9, 0.16], holz: [0.4, 0.8, 0.2], wasser: [0.5, 0.9, 0.24] };
 const grenze = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -31,7 +32,7 @@ export class Ton extends Klang {
   // Jedes Rad zählt mit seinem eigenen Untergrund, deshalb gehen die Geräusche ineinander über, statt umzuspringen
   boden(a, aktiv, dt, s) {
     const v = a.tempo, W = {}, rad = a.r.filter(r => !r.leit), nass = a.tief > 0.05 ? Math.min(1, a.tief * 2.5) : 0, br = a.b.brueckeBei(a.p[0], a.p[2], 0.3), holz = br && a.p[1] > br.q.y;
-    for (const r of rad) if (r.boden) { const n = holz ? 'holz' : r.fest ? 'fels' : LAGE[r.lage]; W[n] = (W[n] || 0) + 1 / rad.length; }
+    for (const r of rad) if (r.boden) { const n = holz ? (br.q.stein ? 'fels' : 'holz') : r.fest ? 'fels' : (a.b.vulkan ? VLAGE : LAGE)[r.lage]; W[n] = (W[n] || 0) + 1 / rad.length; }
     for (const n in ART) {
       const K = this.K[n], [laut, dichte, einL] = ART[n], ziel = n === 'wasser' ? nass : (W[n] || 0) * (1 - nass * 0.7), w = this.anteil[n] = (this.anteil[n] || 0) + (ziel - (this.anteil[n] || 0)) * Math.min(1, dt * 9); if (!K?.g) continue;
       const lose = n === 'fels' || n === 'holz' || n === 'eis' ? 0.5 : 1, sl = Math.min(1, a.schlupf) * lose, tempo = Math.max(v, sl * 4), roll = grenze((tempo - 0.5) / 3.5, 0, 1);
@@ -50,5 +51,16 @@ export class Ton extends Klang {
   klang(art, L, dauer, laut, von = 0) { if (!this.c) return; const c = this.c, t = c.currentTime + von, g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(laut, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + dauer); g.connect(this.aus); for (const [q, v, q1] of L) { const o = c.createOscillator(), h = c.createGain(); o.type = art; o.frequency.setValueAtTime(q, t); if (q1) o.frequency.exponentialRampToValueAtTime(q1, t + dauer); h.gain.value = v; o.connect(h); h.connect(g); o.start(t); o.stop(t + dauer + 0.02); } }
   glocke(d, nr = 0) { const q = 520 + nr * 37 % 260, v = 0.07 * Math.max(0, 1 - d / 75) ** 1.5; for (let i = 0; i < 2 + nr % 3; i++) this.klang('sine', [[q, 1], [q * 1.51, 0.6], [q * 2.32, 0.4], [q * 3.7, 0.22]], 0.5, v * (0.6 + 0.4 * Math.sin(i * 2.1 + nr)), i * 0.31 + (i % 2) * 0.09); }
   pfiff(d) { const v = 0.09 * Math.max(0.1, 1 - d / 60); this.klang('sine', [[2900, 1, 2300], [5800, 0.15, 4600]], 0.26, v); this.klang('sine', [[2900, 1, 2350]], 0.22, v * 0.7, 0.42); }
+  // Dinosaurier: tiefes Brüllen, Trompeten durch den Kamm, Grollen, heiseres Keckern
+  dino(art, d) {
+    if (!this.c) return; const [weit, laut] = { rex: [260, 0.5], brachio: [240, 0.3], para: [200, 0.2], trike: [120, 0.22], stego: [100, 0.16], raptor: [90, 0.13], ptero: [150, 0.1] }[art] || [100, 0.15], v = laut * Math.max(0, 1 - d / weit) ** 1.4; if (v < 0.002) return;
+    if (art === 'para') { for (const [q, z] of [[0, 0], [0.55, 1]]) this.klang('triangle', [[z ? 196 : 147, 1, z ? 165 : 185], [z ? 392 : 294, 0.35, z ? 330 : 370], [98, 0.4, 104]], z ? 1.5 : 0.7, v, q); return; } if (art === 'raptor') { for (let i = 0; i < 4; i++) this.klang('sawtooth', [[620 + 90 * (i % 2), 0.5, 420], [940, 0.3, 700]], 0.11, v, i * 0.14); return; } if (art === 'ptero') { this.klang('sawtooth', [[1250, 0.5, 800], [1900, 0.25, 1300]], 0.5, v); return; }
+    this.rauh(v, art === 'rex' ? [95, 52, 2.3, 750] : art === 'brachio' ? [58, 41, 2.8, 260] : art === 'trike' ? [84, 60, 1.1, 420] : [72, 55, 1.2, 320]);
+  }
+  rauh(v, [q0, q1, dauer, hell]) {
+    const c = this.c, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter(), w = c.createGain(), u = c.createWaveShaper(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dauer * 0.14); g.gain.setValueAtTime(v, t + dauer * 0.5); g.gain.exponentialRampToValueAtTime(0.0008, t + dauer); f.type = 'lowpass'; f.frequency.setValueAtTime(hell * 0.4, t); f.frequency.linearRampToValueAtTime(hell, t + dauer * 0.25); f.frequency.exponentialRampToValueAtTime(hell * 0.3, t + dauer); f.Q.value = 3; u.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3)); w.connect(u); u.connect(f); f.connect(g); g.connect(this.aus);
+    for (const [k, a] of [[1, 0.5], [1.5, 0.3], [2.03, 0.25]]) { const o = c.createOscillator(), h = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(q0 * k * 0.8, t); o.frequency.linearRampToValueAtTime(q0 * k, t + dauer * 0.2); o.frequency.exponentialRampToValueAtTime(q1 * k, t + dauer); h.gain.value = a; o.connect(h); h.connect(w); o.start(t); o.stop(t + dauer); }
+    const n = Math.ceil(c.sampleRate * dauer), B = c.createBuffer(1, n, c.sampleRate), D = B.getChannelData(0); let z = 0; for (let i = 0; i < n; i++) { z += (Math.random() * 2 - 1 - z) * 0.16; D[i] = z * 1.8 * (0.6 + 0.4 * Math.sin(i / c.sampleRate * 6.28 * 27)); } const s = c.createBufferSource(); s.buffer = B; s.connect(w); s.start(t);
+  }
   nein() { this.klang('sawtooth', [[196, 0.6, 180], [98, 0.8, 92], [233, 0.4, 215]], 0.55, 0.3); this.klang('sawtooth', [[147, 0.7, 120], [73.4, 0.9, 60], [175, 0.4, 145]], 1.1, 0.34, 0.42); }
 }

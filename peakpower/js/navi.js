@@ -41,7 +41,7 @@ export class Navi {
   // Was als Nächstes kommt: Brücke, Furt oder deutliche Kurve
   hinweis(W, weit = 160) {
     const N = Math.min(weit, W[0][3]), P = []; for (let m = 0; m <= N + 14; m += 4) P.push(this.punkt(W, m)); const r = i => Math.atan2(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
-    for (let i = 0; i * 4 < N; i++) { const [x, z] = P[i]; if (i && this.b.brueckeBei(x, z, 0.5)) return { k: 'Brücke', m: i * 4 }; const t = this.b.tiefe(x, z); if (i && t && t.d > 0.04 && !this.b.brueckeBei(x, z, 2)) return { k: 'Furt', m: i * 4 };
+    for (let i = 0; i * 4 < N; i++) { const [x, z] = P[i]; if (i && this.b.brueckeBei(x, z, 0.5)) return { k: 'Brücke', m: i * 4 }; const t = this.b.tiefe(x, z); if (i && t && !t.b.lava && t.d > 0.04 && !this.b.brueckeBei(x, z, 2)) return { k: 'Furt', m: i * 4 };
       if (i >= 3 && i + 4 < P.length) { let d = r(i + 2) - r(i - 3); d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.75) return { k: d > 0 ? 'Links' : 'Rechts', m: i * 4 }; } }
     return null;
   }

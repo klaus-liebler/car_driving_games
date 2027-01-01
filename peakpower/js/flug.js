@@ -1,0 +1,25 @@
+// Flugsaurier über der Vulkanregion: kleine Schwärme, die in weiten Bögen segeln und ab und zu mit den Flügeln schlagen
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+// Bahnen: Mitte x, z, Radius, Höhe über dem höchsten Punkt darunter, Anzahl, Tempo in m/s, Drehsinn
+export const SCHWAERME = [[-690, 760, 90, 20, 4, 11, 1], [520, 640, 120, 22, 5, 12, -1], [110, 1010, 105, 26, 4, 11, 1], [-120, 1700, 130, 24, 4, 12, -1]];
+function netz() {
+  const T = [], farb = (g, c, fl) => { const n = g.attributes.position.count, C = new Float32Array(n * 3), F = new Float32Array(n); for (let i = 0; i < n; i++) { const k = 0.85 + 0.25 * Math.abs(Math.sin(i * 12.9898) * 43758.5 % 1); C.set(c.map(v => v * k), i * 3); F[i] = fl ? g.attributes.position.getX(i) : 0; } g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('fl', new THREE.BufferAttribute(F, 1)); g.deleteAttribute('uv'); T.push(g.index ? g.toNonIndexed() : g); };
+  const ell = (x, y, z, a, b, c, f, rx = 0) => farb(new THREE.SphereGeometry(1, 12, 8).scale(a, b, c).rotateX(rx).translate(x, y, z), f), R = [0.17, 0.12, 0.09], H = [0.5, 0.4, 0.3];
+  ell(0, 0, 0, 0.2, 0.19, 0.55, R); ell(0, 0.1, 0.62, 0.09, 0.09, 0.3, R, -0.45); ell(0, 0.24, 0.95, 0.1, 0.12, 0.2, R);
+  farb(new THREE.ConeGeometry(0.07, 0.95, 7).rotateX(Math.PI / 2 + 0.16).translate(0, 0.16, 1.52), [0.55, 0.36, 0.14]); farb(new THREE.ConeGeometry(0.09, 0.85, 6).scale(0.35, 1, 1).rotateX(-Math.PI / 2 + 0.5).translate(0, 0.5, 0.55), [0.6, 0.16, 0.06]);
+  for (const s of [-1, 1]) { farb(new THREE.CylinderGeometry(0.03, 0.045, 0.7, 5).rotateX(Math.PI / 2 - 0.15).translate(s * 0.12, -0.08, -0.75), R);
+    // Armknochen und Flughaut
+    const K = [[0.15, 0.06, 0.28], [1.15, 0.12, 0.5], [1.9, 0.1, 0.72], [3.3, 0.02, -0.25]], h = [[0.12, -0.02, -0.55], [1.1, 0.0, -0.5], [1.9, 0.02, -0.42], [3.3, 0.02, -0.26]]; const p = []; for (let i = 0; i < 3; i++) { const q = 4; for (let k = 0; k < q; k++) { const L = (A, t) => A[i].map((v, c) => v + (A[i + 1][c] - v) * t), a = L(K, k / q), b = L(K, (k + 1) / q), c = L(h, k / q), d = L(h, (k + 1) / q), m = (u, v) => u.map((w, n) => (w + v[n]) / 2 + (n === 1 ? 0.06 : 0)); const ab = m(a, c), cd = m(b, d); for (const t of [[a, ab, b], [b, ab, cd], [ab, c, cd], [cd, c, d]]) for (const v of s > 0 ? t : [t[0], t[2], t[1]]) p.push(v[0] * s, v[1], v[2]); } const A = K[i], B = K[i + 1], l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]), g = new THREE.CylinderGeometry(0.05 - i * 0.012, 0.04 - i * 0.012, l, 5), dir = new THREE.Vector3((B[0] - A[0]) * s, B[1] - A[1], B[2] - A[2]).normalize(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)).translate((A[0] + B[0]) / 2 * s, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2); farb(g, R, 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 2), 2)); farb(g, H, 1); }
+  return mergeGeometries(T);
+}
+export class Flugsaurier {
+  constructor(b, luft) {
+    this.V = []; SCHWAERME.forEach(([x, z, R, h, n, v, s], k) => { let y = -1e9; for (let i = 0; i < 48; i++) for (const r of [R - 14, R, R + 14]) y = Math.max(y, b.hoehe(x + Math.sin(i / 48 * 6.2832) * r, z + Math.cos(i / 48 * 6.2832) * r)); for (let i = 0; i < n; i++) this.V.push({ x, z, R: R + (i % 3 - 1) * 9, y: y + h + i % 2 * 5 + i, w: i * 0.19 + k * 1.7, v: v * s / R, ph: i * 2.1 + k, s: 0.85 + 0.12 * (i * 7 % 4), p: [0, 0, 0] }); });
+    const g = netz(), N = this.V.length; this.a = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); g.setAttribute('schlag', this.a); this.m = new THREE.InstancedMesh(g, luft(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float fl,schlag;').replace('#include <begin_vertex>', 'vec3 transformed=position;{float e=abs(fl);transformed.y+=schlag*(e*.34+e*e*.07);transformed.x*=1.-abs(schlag)*.09;}'); }), N); this.m.castShadow = true; this.m.frustumCulled = false;
+  }
+  bild(t) {
+    const M = this.M ||= new THREE.Matrix4(), E = this.E ||= new THREE.Euler(0, 0, 0, 'YXZ'), q = this.q ||= new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(); this.V.forEach((v, i) => { const w = v.w + t * v.v, d = Math.sign(v.v), R = v.R + Math.sin(t * 0.13 + v.ph) * 8; v.p[0] = v.x + Math.sin(w) * R; v.p[2] = v.z + Math.cos(w) * R; v.p[1] = v.y + Math.sin(t * 0.21 + v.ph) * 3; E.set(0.05 * Math.sin(t * 0.21 + v.ph), w + d * Math.PI / 2, -d * 0.3); M.compose(P.set(...v.p), q.setFromEuler(E), S.setScalar(v.s)); this.m.setMatrixAt(i, M); const sl = Math.max(0, Math.sin(t * 0.33 + v.ph * 1.7)); this.a.array[i] = 0.16 + Math.sin(t * 5.2 + v.ph) * 0.85 * Math.min(1, sl * 1.6); }); this.m.instanceMatrix.needsUpdate = this.a.needsUpdate = true;
+  }
+}

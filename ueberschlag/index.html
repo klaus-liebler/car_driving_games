@@ -11,7 +11,8 @@
 </head>
 <body data-mode="boot">
 <canvas id="view"></canvas>
-<div id="boot"><h1>Überschlag</h1><p id="bootMsg">Strecke wird aufgebaut …</p></div>
+<div id="boot"><picture><source media="(orientation:portrait)" srcset="assets/start_hoch_klein.webp 720w, assets/start_hoch.webp 1440w" sizes="max(100vw,56vh)"><img src="assets/start_quer_klein.webp" srcset="assets/start_quer_klein.webp 1280w, assets/start_quer.webp 2560w" sizes="max(100vw,178vh)" alt="" fetchpriority="high"></picture><h1>Überschlag</h1><p id="bootMsg" role="status">Strecke wird aufgebaut …</p></div>
+<div id="sbild" hidden><h2 id="sbildN"></h2><p id="sbildT"></p><canvas id="sbildC" aria-hidden="true"></canvas><i></i></div>
 
 <nav id="home" aria-label="Startbildschirm">
   <h1 class="vh">Überschlag</h1>

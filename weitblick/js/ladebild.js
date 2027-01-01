@@ -1,0 +1,29 @@
+// Streckenbild beim Losfahren: das Höhenprofil der gewählten Route, darüber rollt das Auto, bis die Landschaft geladen ist.
+// Aufruf: await profilbild({ name, zeile, prof: [[m, Höhe], ...], rest: () => offene Kacheln }); Tippen oder eine Taste kürzt die Mindestdauer ab.
+const $ = i => document.getElementById(i), ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
+export function profilbild({ name, zeile, prof, rest }) {
+  const box = $('fahrt'), C = $('fahrtC'), c = C.getContext('2d'); $('fahrtN').textContent = name; $('fahrtT').textContent = zeile; box.classList.remove('weg'); box.hidden = false;
+  const W = C.clientWidth, H = C.clientHeight, f = Math.min(2, devicePixelRatio || 1); C.width = W * f; C.height = H * f; c.setTransform(f, 0, 0, f, 0, 0); c.lineJoin = c.lineCap = 'round';
+  // Profil auf 160 Stützpunkte bringen und für die Fahrt glätten
+  const N = 160, L = prof[prof.length - 1][0] || 1, roh = []; for (let i = 0, j = 0; i <= N; i++) { const s = L * i / N; while (j < prof.length - 2 && prof[j + 1][0] < s) j++; const [a, b] = [prof[j], prof[Math.min(j + 1, prof.length - 1)]], t = b[0] > a[0] ? Math.min(1, Math.max(0, (s - a[0]) / (b[0] - a[0]))) : 0; roh.push(a[1] + (b[1] - a[1]) * t); }
+  const glatt = (h, r) => h.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - r); k <= Math.min(N, i + r); k++) { s += h[k]; n++; } return s / n; }), h = glatt(roh, 2), tief = Math.min(...h), hoch = Math.max(...h), sp = Math.max(90, hoch - tief), unten = H * (H < 480 ? 0.8 : 0.76), hub = Math.min(H * 0.34, W * 0.5), rand = Math.min(70, W * 0.1);
+  const X = u => rand + u * (W - 2 * rand), Y = h.map(v => unten - (v - tief) / sp * hub), y = u => { const q = Math.min(N, Math.max(0, u * N)), i = Math.min(N - 1, Math.floor(q)); return Y[i] + (Y[i + 1] - Y[i]) * (q - i); }, zieh = (von, bis, d = 0) => { for (let i = Math.ceil(von * N); i <= bis * N; i++) c.lineTo(X(i / N), Y[i] + d); };
+  const fern = glatt(roh, 22).map((v, i) => unten - 26 - (v - tief) / sp * hub * 0.75 - 16 * Math.sin(i * 0.21) - 9 * Math.sin(i * 0.53 + 1)), km = L / 1000, schritt = [1, 2, 5, 10, 20].find(q => km / q <= (W < 600 ? 5 : 9)) || 50, gr = Math.max(17, Math.min(30, W / 42));
+  const haus = (x, b, k) => { for (const [d, w, e] of [[-1.5, 1.1, 1.3], [-0.3, 0.9, 2.1], [0.7, 1.2, 1.1]]) { c.fillStyle = '#f4f0e6'; c.fillRect(x + d * k, b - e * k, w * k, e * k + 6); c.fillStyle = '#c0512f'; c.beginPath(); c.moveTo(x + (d - 0.15) * k, b - e * k); c.lineTo(x + (d + w / 2) * k, b - (e + 0.6) * k); c.lineTo(x + (d + w + 0.15) * k, b - e * k); c.fill(); } };
+  const wagen = (x, b, w, rad) => { c.save(); c.translate(x, b); c.rotate(w); c.scale(gr / 20, gr / 20); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-26, -5); c.bezierCurveTo(-22, -15, -8, -21, 3, -20); c.bezierCurveTo(15, -19, 24, -10, 27, -5); c.lineTo(25, -3); c.lineTo(-25, -3); c.fill(); c.fillStyle = '#173252'; c.beginPath(); c.moveTo(-9, -12); c.bezierCurveTo(-4, -18, 6, -18, 9, -16); c.lineTo(17, -10.5); c.lineTo(-9, -10.5); c.fill(); c.fillStyle = '#0b4da2'; c.fillRect(-25, -7, 50, 1.6); for (const r of [-16, 16]) { c.fillStyle = '#1a2026'; c.beginPath(); c.arc(r, -4.500, 5, 0, 7); c.fill(); c.strokeStyle = '#c9d2da'; c.lineWidth = 1.4; c.beginPath(); for (let k = 0; k < 3; k++) { const a = rad + k * Math.PI / 3; c.moveTo(r - 3 * Math.cos(a), -4.500 - 3 * Math.sin(a)); c.lineTo(r + 3 * Math.cos(a), -4.500 + 3 * Math.sin(a)); } c.stroke(); } c.restore(); };
+  const male = u => {
+    c.clearRect(0, 0, W, H); c.fillStyle = '#8fb39a'; c.beginPath(); c.moveTo(0, H); fern.forEach((v, i) => c.lineTo(W * i / N, v)); c.lineTo(W, H); c.fill();
+    const boden = (d, farbe) => { c.fillStyle = farbe; c.beginPath(); c.moveTo(0, H); c.lineTo(0, Y[0] + d); zieh(0, 1, d); c.lineTo(W, Y[N] + d); c.lineTo(W, H); c.fill(); }; haus(X(0) - 4, Y[0], gr * 0.7); haus(X(1), Y[N], gr * 0.7); boden(0, '#4f8a4c'); boden(H * 0.07, '#3f7440'); boden(H * 0.16, '#33613a');
+    c.strokeStyle = '#3b444d'; c.lineWidth = 9; c.beginPath(); c.moveTo(0, Y[0]); zieh(0, 1); c.lineTo(W, Y[N]); c.stroke(); c.strokeStyle = '#ffffff90'; c.lineWidth = 1.5; c.setLineDash([9, 9]); c.stroke(); c.setLineDash([]); if (u > 0) { c.strokeStyle = '#ffcf0d'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(X(0), Y[0]); zieh(0, u); c.lineTo(X(u), y(u)); c.stroke(); }
+    c.fillStyle = '#ffffffd0'; c.font = '700 14px Overpass,sans-serif'; c.textAlign = 'center'; if (L > 1) for (let k = schritt; k < km - schritt * 0.3; k += schritt) { const x = X(k / km), b = y(k / km); c.fillRect(x - 1, b + 9, 2, 8); c.fillText(k + ' km', x, b + 32); }
+    const d = 0.012; wagen(X(u), y(u) - 3, Math.atan2(y(Math.min(1, u + d)) - y(Math.max(0, u - d)), X(Math.min(1, u + d)) - X(Math.max(0, u - d))), X(u) / 6);
+  };
+  return new Promise(r => {
+    let kurz = false, t0 = 0; const halt = e => { e.stopImmediatePropagation(); e.preventDefault(); kurz = true; }; box.addEventListener('pointerdown', halt); addEventListener('keydown', halt, true); let u = ruhig ? 1 : 0, lz = 0, viel = 1;
+    const bild = t => {
+      if (!t0) t0 = lz = t; // die Uhr läuft ab dem ersten gezeichneten Bild
+      const z = Math.max(0, t - t0) / 1000, offen = rest(), dt = Math.min(0.1, Math.max(0, (t - lz) / 1000)); lz = t; viel = Math.max(viel, offen); const ziel = Math.min(1, z / 2, 0.25 + 0.75 * (1 - offen / viel) + z / 12); if (!ruhig) u += Math.min(ziel - u, dt * 0.9); male(Math.max(0, u));
+      if ((u >= 0.999 && z > 1 && offen === 0) || (kurz && (offen < 40 || z > 2)) || z > 8) { box.removeEventListener('pointerdown', halt); removeEventListener('keydown', halt, true); box.classList.add('weg'); setTimeout(() => { if (box.classList.contains('weg')) box.hidden = true; }, 280); r(); } else requestAnimationFrame(bild);
+    }; male(0); requestAnimationFrame(bild);
+  });
+}

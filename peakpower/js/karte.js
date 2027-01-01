@@ -1,7 +1,8 @@
 // Wanderkarte: Höhenlinien, Untergrund, Gewässer, Bauten und nummerierte Wegpunkte, für die Berge auf Zeit und für die Bergregion.
 // Dazu die kleine Karte beim Fahren oder, ohne Standort, nur ein Kompass. Oben ist bergauf (+z), links ist +x.
 import { wegpunkte } from './wegpunkte.js';
-const $ = i => document.getElementById(i), FARBE = [[224, 232, 192], [172, 204, 146], [221, 214, 203], [196, 190, 186], [246, 250, 253], [200, 226, 242], [234, 224, 200], [206, 210, 176]], klemm = (v, a, b) => Math.max(a, Math.min(b, v));
+const $ = i => document.getElementById(i), FARBE0 = [[224, 232, 192], [172, 204, 146], [221, 214, 203], [196, 190, 186], [246, 250, 253], [200, 226, 242], [234, 224, 200], [206, 210, 176]],
+  VFARBE = [[212, 224, 164], [160, 194, 126], [196, 188, 178], [176, 168, 164], [158, 154, 154], [132, 112, 106], [182, 174, 164], [222, 198, 166]], klemm = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Karte {
   // klein: gröberes Bild für ältere Geräte
   constructor(b, klein) {
@@ -11,7 +12,7 @@ export class Karte {
     const F = this.F = new Float32Array(w * h), st = this.stufe = b.region ? 20 : 10; for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) F[o] = b.bilin(b.hx - i / s, b.Z1 - j / s, G) + this.null;
     for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o++) {
       const gx = (F[o + (i < w - 1 ? 1 : 0)] - F[o - (i ? 1 : 0)]) / 2, gy = (F[o + (j < h - 1 ? w : 0)] - F[o - (j ? w : 0)]) / 2, l = Math.hypot(gx, gy), a = klemm((nx - 1) - i / s / R, 0, nx - 1.001), d = klemm((nz - 1) - j / s / R, 0, nz - 1.001), p = a | 0, q = d | 0, u = a - p, v = d - q, k = (q * nx + p) * 8, X = gx * s, Y = gy * s;
-      let r = 0, gr = 0, bl = 0; for (const [m, e] of [[k, (1 - u) * (1 - v)], [k + 8, u * (1 - v)], [k + nx * 8, (1 - u) * v], [k + nx * 8 + 8, u * v]]) for (let n = 0; n < 8; n++) { const f = W[m + n] * e; if (f) { r += FARBE[n][0] * f; gr += FARBE[n][1] * f; bl += FARBE[n][2] * f; } }
+      const FARBE = b.vulkan ? VFARBE : FARBE0; let r = 0, gr = 0, bl = 0; for (const [m, e] of [[k, (1 - u) * (1 - v)], [k + 8, u * (1 - v)], [k + nx * 8, (1 - u) * v], [k + nx * 8 + 8, u * v]]) for (let n = 0; n < 8; n++) { const f = W[m + n] * e; if (f) { r += FARBE[n][0] * f; gr += FARBE[n][1] * f; bl += FARBE[n][2] * f; } }
       const sch = 0.7 + 0.36 * klemm((0.8 + X * 0.6 + Y * 0.6) / Math.hypot(1, X, Y), 0, 1.05); r *= sch / 255; gr *= sch / 255; bl *= sch / 255;
       if (l > 0.012) { const z = F[o] / st, n = Math.round(z), dick = n % 5 === 0, e = Math.abs(z - n) * st / l, m = klemm((dick ? 1.15 : 0.62) - e + 0.5, 0, 1) * (dick ? 0.92 : 0.62), eis = W[k + 4] + W[k + 5] > 130, L = eis ? [70, 125, 178] : [146, 88, 40]; r += (L[0] - r) * m; gr += (L[1] - gr) * m; bl += (L[2] - bl) * m; }
       D[o * 4] = r; D[o * 4 + 1] = gr; D[o * 4 + 2] = bl; D[o * 4 + 3] = 255;
@@ -21,8 +22,8 @@ export class Karte {
   f(x, z) { return [(this.b.hx - x) * this.s, (this.b.Z1 - z) * this.s]; }
   gewaesser(g) {
     const b = this.b, s = this.s, f = (x, z) => this.f(x, z); g.strokeStyle = g.fillStyle = '#3f8fd0'; g.lineJoin = g.lineCap = 'round';
-    for (const q of b.baeche) { g.beginPath(); if (q.P) for (let i = 0; i < q.n; i += 4) g.lineTo(...f(q.P[i * 5], q.P[i * 5 + 1])); else for (let x = -b.hx - 5; x <= b.hx + 5; x += 5) g.lineTo(...f(x, q.zc(x))); g.lineWidth = Math.max(2, (q.P ? (q.k ? 3 : 5) : q.tief ? 9 : 5) * s); g.stroke(); }
-    if (b.see) { const q = b.see; g.beginPath(); for (let a = 0; a < 6.3; a += 0.1) { const x = Math.sin(a), z = Math.cos(a), R = q.r - b.imSee(q.x + x * q.r, q.z + z * q.r); g.lineTo(...f(q.x + x * R, q.z + z * R)); } g.fill(); }
+    for (const q of b.baeche) { g.strokeStyle = q.lava ? '#e8480c' : '#3f8fd0'; g.beginPath(); if (q.P) for (let i = 0; i < q.n; i += 4) g.lineTo(...f(q.P[i * 5], q.P[i * 5 + 1])); else for (let x = -b.hx - 5; x <= b.hx + 5; x += 5) g.lineTo(...f(x, q.zc(x))); g.lineWidth = Math.max(q.lava ? 3.5 : 2, (q.lava ? 10 : q.P ? (q.k ? 3 : 5) : q.tief ? 9 : 5) * s); g.stroke(); }
+    for (const q of b.seen || (b.see ? [b.see] : [])) { g.fillStyle = q.lava ? '#f0560f' : '#3f8fd0'; g.beginPath(); for (let a = 0; a < 6.3; a += 0.1) { const x = Math.sin(a), z = Math.cos(a), R = q.r - b.imSee(q.x + x * q.r, q.z + z * q.r, q); g.lineTo(...f(q.x + x * R, q.z + z * R)); } g.fill(); }
     if (b.strasse) for (const [c, w] of [['#5a4636', 9], ['#fff3d6', 6]]) { g.beginPath(); for (const q of b.strasse) g.lineTo(...f(q[0], q[1])); g.strokeStyle = c; g.lineWidth = w * s; g.stroke(); }
     g.lineCap = 'butt'; for (const [c, w] of [['#2b2f33', 7], ['#f6ead0', 4]]) { g.strokeStyle = c; g.lineWidth = Math.max(w * 0.6, w * s); for (const q of b.bruecken) { g.beginPath(); for (const e of [-1, 1]) g.lineTo(...f(q.x - q.tz * q.hl * e * 1.2, q.z + q.tx * q.hl * e * 1.2)); g.stroke(); } }
   }

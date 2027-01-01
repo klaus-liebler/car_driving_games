@@ -9,6 +9,7 @@ import { FRONT, HECK } from './fronten.js';
 import { renner } from './renner.js';
 import { echt } from './oberflaeche.js';
 import { luchs } from './luchs.js';
+import { sperber } from './sperber.js';
 import { auerochs } from './auerochs.js';
 import { daempferG, federG, felge, fest, kotfluegel, reifen, stangeG, traeger, wellenG } from './fahrwerk.js';
 
@@ -17,7 +18,7 @@ const zellen = () => leinwand(1024, 1024, (g, w, h) => { const n = 8, s = w / n;
 const merk = new Map(), einmal = (k, f) => { if (!merk.has(k)) merk.set(k, f()); return merk.get(k); }; // Folien nur einmal malen
 
 export function baue(spec, geist = false) {
-  if (spec.id === 'falke') return renner(spec, geist); if (spec.id === 'firn') return geist ? auerochs(spec, true) : echt(auerochs(spec), spec, 0.62); if (spec.id === 'luchs') return geist ? luchs(spec, true) : echt(luchs(spec), spec, 0.4);
+  if (spec.id === 'falke') return renner(spec, geist); if (spec.id === 'firn') return geist ? auerochs(spec, true) : echt(auerochs(spec), spec, 0.62); if (spec.id === 'luchs') return geist ? luchs(spec, true) : echt(luchs(spec), spec, 0.4); if (spec.id === 'sperber') return geist ? sperber(spec, true) : echt(sperber(spec), spec, 0.42);
   const S = FORM[spec.id], g = new THREE.Group(), kasten = new THREE.Group(); g.add(kasten); const li = { value: 1 }, teile = new Map(), R = spec.rad, B = spec.b, grob = A.klein;
   const M = (key, o, K = THREE.MeshStandardMaterial) => { if (geist) return M.g ||= new THREE.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.2, depthWrite: false }); const m = new K(o); m.userData.key = 'auto' + key; return luft(m, s => { s.uniforms.uLi = li; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLi;').replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );directLight.color*=uLi;')); }); };
   const F = geist ? {} : einmal(spec.id + (grob ? 'k' : ''), () => folie(S, spec)), P = THREE.MeshPhysicalMaterial;

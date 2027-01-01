@@ -6,7 +6,7 @@ const RUND = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [Math.sin(i * Math.PI / 4), Math.
 // Freie Stelle: trocken, eben genug, kein Fels, Baum, Bauwerk, Tier oder Brücke im Weg
 export function frei(a, x, z, eben, dir = 0) {
   const b = a.b, s = a.s, R = s.l + 0.75, h = b.hoehe(x, z); if (b.draussen(x, z) || b.draussen(x + 6, z) || b.draussen(x - 6, z) || b.draussen(x, z + 6) || b.draussen(x, z - 6)) return false;
-  const nass = (x, z) => { const w = b.tiefe(x, z); return w && w.d > 0.05; }; if (nass(x, z) || b.brueckeBei(x, z, R + 0.8)) return false; const g = b.boden(x, z); if (g.lage === 5) return false;
+  const nass = (x, z) => { const w = b.tiefe(x, z); return w && w.d > 0.05; }; if (nass(x, z) || b.brueckeBei(x, z, R + 0.8)) return false; const g = b.boden(x, z); if (g.lage === 5 && !b.vulkan) return false;
   let nx = 0, nz = 0; for (const [i, j] of RUND) { const y = b.hoehe(x + i * 2, z + j * 2); nx -= (y - h) * i; nz -= (y - h) * j; } nx /= 8; nz /= 8; if (1 / Math.hypot(1, nx, nz) < eben) return false;
   for (const [i, j] of RUND) for (const r of [R * 0.55, R]) { const X = x + i * r, Z = z + j * r, y = b.hoehe(X, Z); if (nass(X, Z) || b.flaeche(X, Z) - y > 0.12 || Math.abs(y - (h - (nx * i + nz * j) * r)) > 0.55) return false; }
   for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) for (const q of b.steineBei(x + i * 3, z + j * 3)) if (Math.hypot(q.x - x, q.z - z) < q.R + R * 0.85) return false;
@@ -22,6 +22,8 @@ function blick(a, x, z, dir) {
 export function stelleFinden(a, x, z, yMax, dir) {
   const b = a.b, S = b.strasse; yMax += 0.02;
   if (S) { const [i0] = b.stelle(x, z, a.st ?? b.ab, 400), i1 = Math.min(i0, a.gut?.[4] ?? i0); for (let i = i1; i > Math.max(0, i1 - 160); i--) if (S[i][2] <= yMax + 0.05) { const [X, Z, d] = b.quer(i, 0); if (b.steineBei(X, Z).every(q => Math.hypot(q.x - X, q.z - Z) > q.R + 2)) return [X, Z, d]; } return null; }
+  // Offene Region: nur Stellen, von denen ein Weg weiterführt (nicht wieder in den Krater), dafür darf es auch ein Stück höher sein
+  if (b.erreichbar) { const K = []; for (let r = 0; r <= 130; r += r < 12 ? 1.5 : 3) { const n = r ? Math.max(8, Math.round(r * 1.4)) : 1; for (let k = 0; k < n; k++) { const w = k / n * Math.PI * 2 + r, X = x + Math.sin(w) * r, Z = z + Math.cos(w) * r; if (!b.draussen(X, Z) && b.erreichbar(X, Z)) K.push([r + 2.5 * Math.max(0, b.hoehe(X, Z) - yMax), X, Z]); } } K.sort((p, q) => p[0] - q[0]); for (const eben of [0.94, 0.87, 0.78]) for (const [, X, Z] of K) if (frei(a, X, Z, eben, dir)) return [X, Z, blick(a, X, Z, dir)]; }
   const y0 = b.hoehe(x, z), K = []; for (let r = 0; r <= 70; r += r < 12 ? 1.5 : 3) { const n = r ? Math.max(8, Math.round(r * 1.4)) : 1; for (let k = 0; k < n; k++) { const w = k / n * Math.PI * 2 + r, X = x + Math.sin(w) * r, Z = z + Math.cos(w) * r, y = b.hoehe(X, Z); if (y <= yMax) K.push([r + 2.5 * Math.max(0, y - y0) + 0.8 * Math.max(0, y0 - y), X, Z]); } } K.sort((p, q) => p[0] - q[0]);
   let wege = 0, not = null, ra = null; for (const eben of [0.94, 0.87, 0.78]) { for (const [, X, Z] of K) { if (!frei(a, X, Z, eben, dir)) continue; let d = blick(a, X, Z, dir);
     // Auf den Bergen zählt nur eine Stelle, von der aus es einen Weg nach oben gibt

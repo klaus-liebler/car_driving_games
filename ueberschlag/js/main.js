@@ -1,3 +1,4 @@
+import { streckenbild } from './ladebild.js';
 import * as THREE from 'three';
 import { GRID, CELL, BLK, LN, KERB_H, V, TYPES, cleanTrack, traceRoute, blockAt } from './pieces.js';
 import { World, Car, Bot, Helper, CARS, DT } from './sim.js';
@@ -129,6 +130,11 @@ const spec = () => CARS.find(c => c.id === opt.car) || CARS[0];
 function dropViews() { for (const v of [meV, rivV, ghV]) v?.remove(); meV = rivV = ghV = null; }
 function startRace(t, test) {
   testing = !!test; snd.init(); if (track !== t || test) load(t); targets = calcTargets(); show('race'); restart();
+}
+// Aus dem Menü gestartet: erst das Streckenbild, dahinter wird geladen. Das Rennen wartet, bis es fertig gezeichnet ist.
+let wartet = false; async function rennen(t) {
+  if (wartet) return; wartet = true; const b = streckenbild(t.name, t.own ? 'Deine eigene Strecke' : t.info || ''); await new Promise(r => setTimeout(r, 60));
+  try { startRace(t); wartet = false; advance(1e-4); wartet = true; await b.zeichne(world.route, '#' + spec().color.toString(16).padStart(6, '0')); } finally { b.zu(); wartet = false; last = performance.now(); }
 }
 function restart() {
   dropViews(); FX.clear(); me = new Car(world, spec()); drv = new Drive(spec()); meV = new View(spec()); meV.snap(me); me.key = trackKey(track) + (opt.kid ? 'k' : ''); helper = opt.kid ? new Helper(me) : null; document.body.classList.toggle('kid', !!opt.kid);
@@ -287,12 +293,12 @@ const edit = t => { snd.init(); show('edit'); dropViews(); track = null; ed.open
 
 for (const id of ['camSel', 'pCam']) { $(id).replaceChildren(...ORDER.map(k => new Option(CAMS[k], k))); $(id).onchange = e => setCam(+e.target.value); } setCam(opt.cam);
 const on = (id, f) => $(id).addEventListener('click', f);
-on('mGo', () => startRace(allTracks().find(t => t.id === opt.track)));
+on('mGo', () => rennen(allTracks().find(t => t.id === opt.track)));
 on('mEdit', () => { const t = allTracks().find(x => x.id === opt.track); edit({ ...t, name: t.own ? t.name : t.name + ' (Kopie)', pieces: t.pieces }); });
 on('mNew', () => { edit({ name: 'Meine Strecke', theme: 'heide', laps: 1, pieces: [] }); $('eHelp').hidden = !!store.get('hilfe2', 0); });
 on('eHelpOk', () => { $('eHelp').hidden = true; store.set('hilfe2', 1); }); on('eDraft', () => edit(store.get('draft', null)));
 on('edOpen', () => { const t = allTracks().find(x => x.id === $('edSel').value); edit({ ...t, name: t.own ? t.name : t.name + ' (Kopie)', pieces: t.pieces }); });
-const HB = ['go', 'car', 'track', 'edit', 'set'], HF = { go: () => startRace(allTracks().find(t => t.id === opt.track) || TRACKS[0]), car: () => view('car'), track: () => menu(), edit: () => view('edit'), set: () => view('set') };
+const HB = ['go', 'car', 'track', 'edit', 'set'], HF = { go: () => rennen(allTracks().find(t => t.id === opt.track) || TRACKS[0]), car: () => view('car'), track: () => menu(), edit: () => view('edit'), set: () => view('set') };
 HB.forEach((k, i) => { const b = $('h_' + k); on('h_' + k, () => { snd.init(); snd.tone(520, 0.08, 0.12); HF[k](); }); for (const n of ['pointerenter', 'focus']) b.addEventListener(n, () => homeS.select(i)); for (const n of ['pointerleave', 'blur']) b.addEventListener(n, () => homeS.select(-1)); });
 on('mHome', () => home()); for (const k of ['setClose', 'edClose']) on(k, () => view('main'));
 // Autoauswahl aus der Streckenauswahl heraus: danach geht es dorthin zurück
@@ -320,6 +326,7 @@ if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch')
 
 // ---- Hauptschleife -----------------------------------------------------------------
 function advance(dt) {
+  if (wartet) return;
   // Auftakt: das Bild beginnt in Klötzchen und wird von einer Kante zur heutigen Grafik aufgezogen
   if (intro < 3) { intro += dt; const q = Math.min(1, Math.max(0, (intro - 1.1) / 1.5)); stage.edge = opt.retro ? 1 : calm || mode !== 'home' ? 0 : 1 - q * q * (3 - 2 * q); if (mode !== 'home') intro = 9; }
   if (mode === 'home') { homeS.frame(dt); if (homeS.on) { snd.car(null, false); snd.tick(); stage.render(dt, homeS.focus, 48); } return; }

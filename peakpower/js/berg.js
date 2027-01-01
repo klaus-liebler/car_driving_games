@@ -188,7 +188,7 @@ export class Berg {
     }
   }
   // Mischung der Untergründe an einer Stelle: Haftung und stärkste Lage
-  boden(x, z) { const { nx, nz, W } = this, i = clamp(Math.round((x + this.hx) / C), 0, nx - 1), j = clamp(Math.round((z - this.z0) / C), 0, nz - 1), o = (j * nx + i) * 8; let g = 0, s = 0, b = 0; for (let k = 0; k < 8; k++) { g += W[o + k] * GRIP[k]; s += W[o + k]; if (W[o + k] > W[o + b]) b = k; } return { grip: g / (s || 1), lage: b }; }
+  boden(x, z) { const { nx, nz, W } = this, GR = this.griff || GRIP, i = clamp(Math.round((x + this.hx) / C), 0, nx - 1), j = clamp(Math.round((z - this.z0) / C), 0, nz - 1), o = (j * nx + i) * 8; let g = 0, s = 0, b = 0; for (let k = 0; k < 8; k++) { g += W[o + k] * GR[k]; s += W[o + k]; if (W[o + k] > W[o + b]) b = k; } return { grip: g / (s || 1), lage: b }; }
   frei(x, z, m = 0) { const [bd, b] = this.bachAbstand(x, z); if (b && Math.abs(bd) < this.bw(b, x) + 1.5 + m) return false; for (const q of this.bruecken) if (Math.hypot(x - q.x, z - q.z) < q.hl + 11) return false; if (this.steineDa) for (const q of this.schanzen) { const a = (x - q.x) * q.tx + (z - q.z) * q.tz, l = (x - q.x) * q.nx + (z - q.z) * q.nz; if (Math.abs(a) < 7 + m && l > q.K - 58 - m && l < q.F + 34 + m) return false; } return Math.hypot(x, z) > 17 + m && Math.hypot(x, z - this.L) > 14 + m; }
   hindernisse(r) {
     const { N, L, W, nx, felsen } = this, d = this.def; this.baeume = []; this.steine = []; this.bk = new Map(); this.sk = new Map();
@@ -224,7 +224,7 @@ export class Berg {
   baeumeBei(x, z, out) { out.length = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = this.bk.get(key(x + i * 8, z + j * 8)); if (l) out.push(...l); } return out; }
   brueckeBei(x, z, m = 0) { for (const q of this.bruecken) { const dx = x - q.x, dz = z - q.z, a = dx * q.tx + dz * q.tz, b = -dx * q.tz + dz * q.tx; if (Math.abs(a) < q.hw + m && Math.abs(b) < q.hl + m) return { q, a, b }; } return null; }
   // Befahrbare Oberfläche: Gelände, Felsen, Brücken. ymax: höher liegende Teile zählen nicht
-  flaeche(x, z, ymax = 1e9) { let h = this.hoehe(x, z); for (const q of this.steineBei(x, z)) { if (q.y > ymax || Math.abs(q.x - x) > q.R || Math.abs(q.z - z) > q.R) continue; const t = this.steinHoehe(q, x, z); if (t > h && t < ymax) h = t; } const b = this.brueckeBei(x, z); if (b) { const y = b.q.y + (Math.abs(b.a) > b.q.hw - 0.24 ? 0.26 : 0.04); if (b.q.y < ymax && y > h) h = y; } return h; }
+  flaeche(x, z, ymax = 1e9) { let h = this.hoehe(x, z); for (const q of this.steineBei(x, z)) { if (q.y > ymax || Math.abs(q.x - x) > q.R || Math.abs(q.z - z) > q.R) continue; const t = this.steinHoehe(q, x, z); if (t > h && t < ymax) h = t; } const b = this.brueckeBei(x, z); if (b) { const y = b.q.y + (!b.q.stein && Math.abs(b.a) > b.q.hw - 0.24 ? 0.26 : 0.04); if (b.q.y < ymax && y > h) h = y; } return h; }
   // Wassertiefe und Strömung
   tiefe(x, z) { const [bd, b] = this.bachAbstand(x, z); if (!b || Math.abs(bd) > this.bw(b, x) + 2.4) return null; const y = this.wasser(b, x); return { y, d: y - this.hoehe(x, z), b }; }
   // Baumschatten: Ellipse in Schattenrichtung
@@ -262,7 +262,7 @@ export class Berg {
   // Fahrraster für Wegsuche und Navi: Höhe, Grip, Brücken und gesperrte Zellen (Bäume, Felsen, tiefes Wasser)
   raster() {
     const R = 3, { x0, z0, w, h } = this.rahmen(), X = i => i * R + x0, Z = j => j * R + z0, n = w * h, zu = new Uint8Array(n), Y = new Float32Array(n), mu = new Float32Array(n), bk = new Uint8Array(n), tw = new Uint8Array(n);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = j * w + i, x = X(i), z = Z(j), br = this.brueckeBei(x, z, 0.6), t = this.tiefe(x, z); Y[o] = br ? br.q.y : this.hoehe(x, z); mu[o] = this.boden(x, z).grip; if (br) { if (Math.abs(br.a) > 2) zu[o] = 1; else bk[o] = 1; mu[o] = 0.9; } else { if (t && t.d > 0.55) zu[o] = tw[o] = 1; for (const q of this.bruecken) if (Math.abs((x - q.x) * q.tx + (z - q.z) * q.tz) < q.hw + 2 && Math.abs(-(x - q.x) * q.tz + (z - q.z) * q.tx) < q.w + 2) zu[o] = 1; } }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = j * w + i, x = X(i), z = Z(j), br = this.brueckeBei(x, z, 0.6), t = this.tiefe(x, z); Y[o] = br ? br.q.y : this.hoehe(x, z); mu[o] = this.boden(x, z).grip; if (br) { if (Math.abs(br.a) > 2) zu[o] = 1; else bk[o] = 1; mu[o] = 0.9; } else { if (t && (t.d > 0.55 || t.b.lava && t.d > -0.15)) zu[o] = tw[o] = 1; for (const q of this.bruecken) if (Math.abs((x - q.x) * q.tx + (z - q.z) * q.tz) < q.hw + 2 && Math.abs(-(x - q.x) * q.tz + (z - q.z) * q.tx) < q.w + 2) zu[o] = 1; } }
     const sperr = (x, z, r) => { for (let j = Math.max(0, Math.ceil((z - r - z0) / R)); j <= Math.min(h - 1, (z + r - z0) / R); j++) for (let i = Math.max(0, Math.ceil((x - r - x0) / R)); i <= Math.min(w - 1, (x + r - x0) / R); i++) if (Math.hypot(X(i) - x, Z(j) - z) < r) zu[j * w + i] = 1; };
     for (const t of this.baeume) sperr(t.x, t.z, 1.75); for (const s of this.steine) if (s.H * 0.86 > 0.42) sperr(s.x, s.z, s.R * 0.9 + 1.35);
     this.leben?.sperren(sperr);
